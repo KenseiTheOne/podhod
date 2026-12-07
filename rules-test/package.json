@@ -1,0 +1,20 @@
+{
+  "name": "podhod-rules-test",
+  "private": true,
+  "type": "module",
+  "description": "Firestore security rules tests for Podhod, run against the local emulator",
+  "scripts": {
+    "test": "mocha",
+    "emulators:test": "firebase emulators:exec --config ../firebase.json --only firestore --project demo-podhod mocha"
+  },
+  "mocha": {
+    "spec": "test/**/*.test.js",
+    "timeout": 20000
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.4.0",
+    "firebase-tools": "13.35.1",
+    "mocha": "^12.0.3"
+  }
+}

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Calendar -->
+    <string name="calendar_title">Журнал</string>
+    <string name="calendar_month_count">Выполнено заданий за месяц: %1$d</string>
+    <string name="calendar_month_title">%1$s %2$d</string>
+    <string name="calendar_prev_month">Предыдущий месяц</string>
+    <string name="calendar_next_month">Следующий месяц</string>
+    <string name="calendar_session_done">Задание выполнено</string>
+    <string name="calendar_session_in_progress">Задание в процессе</string>
+    <string name="calendar_day_title">%1$s, %2$d %3$s</string>
+    <string name="calendar_day_empty">Заданий в этот день не было.</string>
+    <string name="calendar_day_with_sessions">%1$d %2$s, тренировка %3$s</string>
+    <string name="calendar_day_without_sessions">%1$d %2$s, без тренировки</string>
+    <string name="calendar_edit">Изменить</string>
+    <string name="calendar_delete">Удалить</string>
+    <string name="calendar_delete_question">Удалить тренировку %1$s от %2$d %3$s?</string>
+    <string name="calendar_cancel">Отмена</string>
+    <string name="calendar_confirm_title">Подтверждение</string>
+    <string-array name="calendar_weekdays_short">
+        <item>Пн</item>
+        <item>Вт</item>
+        <item>Ср</item>
+        <item>Чт</item>
+        <item>Пт</item>
+        <item>Сб</item>
+        <item>Вс</item>
+    </string-array>
+    <!-- Monday first, like java.time.DayOfWeek. -->
+    <string-array name="calendar_weekdays_full">
+        <item>Понедельник</item>
+        <item>Вторник</item>
+        <item>Среда</item>
+        <item>Четверг</item>
+        <item>Пятница</item>
+        <item>Суббота</item>
+        <item>Воскресенье</item>
+    </string-array>
+    <string-array name="calendar_months_nominative">
+        <item>Январь</item>
+        <item>Февраль</item>
+        <item>Март</item>
+        <item>Апрель</item>
+        <item>Май</item>
+        <item>Июнь</item>
+        <item>Июль</item>
+        <item>Август</item>
+        <item>Сентябрь</item>
+        <item>Октябрь</item>
+        <item>Ноябрь</item>
+        <item>Декабрь</item>
+    </string-array>
+    <string-array name="calendar_months_genitive">
+        <item>января</item>
+        <item>февраля</item>
+        <item>марта</item>
+        <item>апреля</item>
+        <item>мая</item>
+        <item>июня</item>
+        <item>июля</item>
+        <item>августа</item>
+        <item>сентября</item>
+        <item>октября</item>
+        <item>ноября</item>
+        <item>декабря</item>
+    </string-array>
+
+    <!-- Settings -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_profile">[ ПРОФИЛЬ ]</string>
+    <string name="settings_profile_unknown">Google-аккаунт</string>
+    <string name="settings_synced">Всё синхронизировано</string>
+    <string name="settings_pending">Есть несинхронизированные изменения — уйдут, когда появится сеть</string>
+    <string name="settings_sync_explained">Войди этим аккаунтом на другом Android, и история с программами загрузится туда. Без сети записи копятся на телефоне и уходят в облако сами.</string>
+    <string name="settings_theme">Тема</string>
+    <string name="settings_theme_system">Системная</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_weight_step">Шаг веса для ±</string>
+    <string name="settings_weight_step_value">%1$s кг</string>
+    <string name="settings_export_title">Экспорт данных</string>
+    <string name="settings_export_text">Вся история, программы и упражнения одним JSON-файлом.</string>
+    <string name="settings_export_button">Сохранить файл</string>
+    <string name="settings_export_busy">Сохранение…</string>
+    <string name="settings_export_done">Файл сохранён.</string>
+    <string name="settings_export_failed">Не удалось сохранить файл. Попробуй ещё раз.</string>
+    <string name="settings_sign_out">Выйти из аккаунта</string>
+    <string name="settings_sign_out_question">Выйти из аккаунта? Данные останутся в облаке, с этого телефона их копия будет удалена.</string>
+    <string name="settings_sign_out_confirm">Выйти</string>
+    <string name="settings_version">ПОДХОД · v%1$s</string>
+</resources>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Подход</string>
+
+    <!-- Bottom bar -->
+    <string name="tab_today">Сегодня</string>
+    <string name="tab_calendar">Календарь</string>
+    <string name="tab_programs">Программы</string>
+    <string name="tab_settings">Настройки</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_cancel">Отмена</string>
+
+    <!-- Sync pill -->
+    <string name="sync_done">СИНХР.</string>
+    <string name="sync_pending">ЖДЁТ СЕТИ</string>
+    <string name="sync_done_description">Синхронизировано</string>
+    <string name="sync_pending_description">Изменения ждут сети</string>
+
+    <!-- Set rows -->
+    <string name="set_number">Подход %1$d</string>
+    <string name="set_done_description">Подход %1$d: выполнен</string>
+    <string name="set_todo_description">Подход %1$d: отметить выполненным</string>
+    <string name="set_column_set">Подх.</string>
+    <string name="set_column_kg">Вес, кг</string>
+    <string name="set_column_reps">Повторы</string>
+    <string name="set_kg_step_default">2,5 кг</string>
+    <string name="set_kg_minus">Минус %1$s</string>
+    <string name="set_kg_plus">Плюс %1$s</string>
+    <string name="set_reps_minus">Минус повтор</string>
+    <string name="set_reps_plus">Плюс повтор</string>
+
+    <!-- Sign-in -->
+    <string name="signin_title">ПОДХОД</string>
+    <string name="signin_window_title">Уведомление</string>
+    <string name="signin_text">Обнаружен новый пользователь. Войди, чтобы прогресс сохранялся и был виден на всех твоих устройствах.</string>
+    <string name="signin_point_queue">Следующая тренировка — по очереди</string>
+    <string name="signin_point_prefill">Прошлый результат уже в подходах</string>
+    <string name="signin_point_offline">Работает в зале без сети</string>
+    <string name="signin_button">Войти через Google</string>
+    <string name="signin_note">Нужен один раз на устройстве. Данные видишь только ты.</string>
+    <string name="signin_busy">Вход…</string>
+    <string name="signin_error_title">Вход не выполнен</string>
+    <string name="signin_error_no_account">На устройстве нет Google-аккаунта. Добавь его в настройках телефона и попробуй снова.</string>
+    <string name="signin_error_generic">Не удалось войти. Проверь сеть и попробуй ещё раз.</string>
+
+    <!-- First load -->
+    <string name="loading_title">[ Система ]</string>
+    <string name="loading_text">Загрузка данных…</string>
+
+    <!-- Screen names (stubs until the screens land) -->
+    <string name="screen_today">Сегодня</string>
+    <string name="screen_workout">Тренировка</string>
+    <string name="screen_calendar">Журнал</string>
+    <string name="screen_programs">Программы</string>
+    <string name="screen_program_edit">Редактор программы</string>
+    <string name="screen_exercises">Справочник упражнений</string>
+    <string name="screen_settings">Настройки</string>
+</resources>

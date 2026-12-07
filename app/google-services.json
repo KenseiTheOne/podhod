@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1042083210480",
+    "project_id": "podhod-kensei",
+    "storage_bucket": "podhod-kensei.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1042083210480:android:d96e6e8d05fadd19b90e35",
+        "android_client_info": {
+          "package_name": "dev.podhod.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1042083210480-vohn1mfc83tfgjsscdnt6q6jvfuv655a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "dev.podhod.app",
+            "certificate_hash": "0bf2e2ca239e115779c3cca59f94e4be8d8db7d7"
+          }
+        },
+        {
+          "client_id": "1042083210480-k9199rh7qbdmemsr0orrlctqh3agiqlp.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAL8oTxkGuPzBAfU0G-YWqMbrpwpilsPhA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1042083210480-k9199rh7qbdmemsr0orrlctqh3agiqlp.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

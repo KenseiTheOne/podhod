@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Programs list -->
+    <string name="programs_subtitle">Активна одна, история остальных сохраняется</string>
+    <string name="programs_title">Программы</string>
+    <string name="programs_active">[ АКТИВНА ]</string>
+    <string name="programs_reserve">В РЕЗЕРВЕ</string>
+    <string name="programs_archived">В АРХИВЕ</string>
+    <string name="programs_next">СЛЕДУЮЩЕЕ</string>
+    <string name="programs_exercise_count">%1$d упр.</string>
+    <string name="programs_stats_since">Выполнено заданий: %1$d · с %2$s</string>
+    <string name="programs_stats_none">Выполнено заданий: 0</string>
+    <plurals name="programs_sessions_last">
+        <item quantity="one">%1$d тренировка · последняя %2$s</item>
+        <item quantity="few">%1$d тренировки · последняя %2$s</item>
+        <item quantity="many">%1$d тренировок · последняя %2$s</item>
+        <item quantity="other">%1$d тренировки · последняя %2$s</item>
+    </plurals>
+    <string name="programs_sessions_none">Тренировок ещё не было</string>
+    <string name="programs_no_workouts">Нет тренировок</string>
+    <string name="programs_new">+ Новая программа</string>
+    <string name="programs_catalog">Справочник упражнений</string>
+    <string name="programs_catalog_count">%1$d ›</string>
+    <string name="programs_untitled">Без названия</string>
+    <string name="programs_empty">Программ пока нет. Создай первую — она станет активной.</string>
+
+    <!-- Program editor -->
+    <string name="program_edit_title">Программа</string>
+    <string name="program_edit_back">Назад к программам</string>
+    <string name="program_edit_name">Название</string>
+    <string name="program_edit_hint">Порядок заданий — это очередь. Потяни за ручку, чтобы переставить.</string>
+    <string name="program_edit_default_name">Новая программа</string>
+    <string name="program_edit_default_workout">Новая тренировка</string>
+    <string name="program_edit_reorder">Переставить</string>
+    <string name="program_edit_move_up">Выше</string>
+    <string name="program_edit_move_down">Ниже</string>
+    <plurals name="program_edit_goal_count">
+        <item quantity="one">%1$d цель</item>
+        <item quantity="few">%1$d цели</item>
+        <item quantity="many">%1$d целей</item>
+        <item quantity="other">%1$d цели</item>
+    </plurals>
+    <string name="program_edit_plan">%1$d × %2$d</string>
+    <string name="program_edit_plan_description">Подходы и повторы: %1$s</string>
+    <string name="program_edit_remove_exercise">Убрать упражнение</string>
+    <string name="program_edit_add_exercise">+ Упражнение из справочника</string>
+    <string name="program_edit_add_workout">+ Тренировка %1$s</string>
+    <string name="program_edit_rename_workout">Название тренировки</string>
+    <string name="program_edit_rename_done">Готово</string>
+    <string name="program_edit_delete_workout">Удалить тренировку</string>
+    <string name="program_edit_delete_workout_title">Удалить тренировку %1$s?</string>
+    <string name="program_edit_delete_workout_text">«%1$s» и её цели пропадут из программы. История выполненных заданий останется.</string>
+    <string name="program_edit_make_active">Сделать активной</string>
+    <string name="program_edit_already_active">Уже активна</string>
+    <string name="program_edit_archive">В архив</string>
+    <string name="program_edit_archive_title">Отправить в архив?</string>
+    <string name="program_edit_archive_text">Программа «%1$s» исчезнет из очереди. История её заданий сохранится.</string>
+    <string name="program_edit_archive_text_active">Программа «%1$s» активна: после архива активной программы не будет. История её заданий сохранится.</string>
+    <string name="program_edit_cancel">Отмена</string>
+    <string name="program_edit_delete">Удалить</string>
+    <string name="program_edit_plan_sets">Подходы</string>
+    <string name="program_edit_plan_reps">Повторы</string>
+    <string name="program_edit_plan_done">Готово</string>
+    <string name="program_edit_sets_minus">Минус подход</string>
+    <string name="program_edit_sets_plus">Плюс подход</string>
+    <string name="program_edit_unknown_exercise">Упражнение</string>
+
+    <!-- Exercise picker -->
+    <string name="picker_title">Справочник</string>
+    <string name="picker_back">Назад</string>
+    <string name="picker_search">Поиск или новое упражнение</string>
+    <string name="picker_create">+ Создать «%1$s»</string>
+    <string name="picker_empty">Справочник пуст. Введи название, чтобы добавить упражнение.</string>
+</resources>

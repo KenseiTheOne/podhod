@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Today -->
+    <string name="today_title">Сегодня</string>
+    <string name="today_program">Программа · %1$s</string>
+    <string name="today_quest_suggested">Задание дня</string>
+    <string name="today_quest_manual">Задание выбрано</string>
+    <string name="today_workout_title">%1$s · %2$s</string>
+    <string name="today_sub_suggested">По очереди · прошлое выполнение %1$s</string>
+    <string name="today_sub_manual">Выбрано вручную · прошлое выполнение %1$s</string>
+    <string name="today_sub_suggested_first">По очереди · ещё не выполнялось</string>
+    <string name="today_sub_manual_first">Выбрано вручную · ещё не выполнялось</string>
+    <string name="today_goals">Цели</string>
+    <string name="today_goal_plan">%1$d × %2$d</string>
+    <string name="today_goal_counter">[0/%1$d]</string>
+    <string name="today_queue_continues">Очередь продолжится с %1$s · %2$s.</string>
+    <string name="today_accept">Принять задание</string>
+    <string name="today_other">Другое задание</string>
+    <string name="today_tile_in_turn">по очереди</string>
+    <string name="today_date">Дата</string>
+    <string name="today_date_change">Изменить</string>
+    <string name="today_date_today">Сегодня, %1$s</string>
+    <string name="today_date_yesterday">Вчера, %1$s</string>
+    <string name="today_date_other">%1$s, %2$s</string>
+    <string name="today_date_pick_done">Готово</string>
+    <string name="today_date_pick_cancel">Отмена</string>
+    <string name="today_in_progress_title">Задание не завершено</string>
+    <string name="today_in_progress_started">Начата в %1$s</string>
+    <string name="today_in_progress_started_on">Начата %1$s в %2$s</string>
+    <plurals name="today_in_progress_sets">
+        <item quantity="one">%1$d из %2$d подхода</item>
+        <item quantity="few">%1$d из %2$d подходов</item>
+        <item quantity="many">%1$d из %2$d подходов</item>
+        <item quantity="other">%1$d из %2$d подходов</item>
+    </plurals>
+    <string name="today_continue">Продолжить</string>
+    <string name="today_no_program_title">[ Уведомление ]</string>
+    <string name="today_no_program">Нет активной программы</string>
+    <string name="today_no_program_text">Выбери программу или создай новую — и система будет выдавать задания по очереди.</string>
+    <string name="today_empty_program">В активной программе нет тренировок</string>
+    <string name="today_empty_program_text">Добавь в программу хотя бы одну тренировку.</string>
+    <string name="today_to_programs">К программам</string>
+    <!-- Short month names for "прошлое выполнение 27 ноя" -->
+    <string-array name="today_months_short">
+        <item>янв</item>
+        <item>фев</item>
+        <item>мар</item>
+        <item>апр</item>
+        <item>мая</item>
+        <item>июн</item>
+        <item>июл</item>
+        <item>авг</item>
+        <item>сен</item>
+        <item>окт</item>
+        <item>ноя</item>
+        <item>дек</item>
+    </string-array>
+
+    <!-- Workout -->
+    <string name="workout_status_in_progress">[ Задание в процессе ]</string>
+    <string name="workout_status_done">[ Задание выполнено ]</string>
+    <string name="workout_back">Назад</string>
+    <string name="workout_counter">%1$d/%2$d</string>
+    <string name="workout_progress_description">Выполнено подходов: %1$d из %2$d</string>
+    <string name="workout_exercise_counter">[%1$d/%2$d]</string>
+    <string name="workout_last_time">Прошлый раз: %1$s</string>
+    <string name="workout_last_time_first">Впервые</string>
+    <string name="workout_add_set">+ Подход</string>
+    <string name="workout_remove_set">− Убрать последний</string>
+    <string name="workout_remove_exercise">− Убрать упражнение</string>
+    <string name="workout_add_exercise">+ Упражнение в эту тренировку</string>
+    <string name="workout_toast_title">[ Система ]</string>
+    <string name="workout_toast_text">%1$s: цель выполнена %2$d/%2$d</string>
+    <string name="workout_finish">Завершить задание</string>
+    <string name="workout_save">Сохранить</string>
+    <string name="workout_cancel">Отменить тренировку</string>
+    <string name="workout_cancel_title">Отменить тренировку?</string>
+    <string name="workout_cancel_text">Тренировка и все её подходы будут удалены. Очередь останется прежней.</string>
+    <string name="workout_cancel_confirm">Удалить</string>
+    <string name="workout_cancel_dismiss">Оставить</string>
+    <string name="workout_kg_step">%1$s кг</string>
+    <string name="workout_missing_title">[ Уведомление ]</string>
+    <string name="workout_missing">Тренировка не найдена. Возможно, её удалили на другом устройстве.</string>
+</resources>
