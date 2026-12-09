@@ -6,16 +6,25 @@ import dev.podhod.app.data.WorkoutRepository
 import dev.podhod.app.domain.Format
 import dev.podhod.app.domain.Session
 import dev.podhod.app.domain.SessionStatus
+import java.time.Clock
+import java.time.Duration
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZonedDateTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** A session's letter in a day cell; an unfinished session's letter is drawn dim. */
@@ -26,6 +35,12 @@ data class DayCell(
     /** `false` for the leading and trailing days of the neighbouring months (drawn dim). */
     val inMonth: Boolean,
     val isToday: Boolean,
+    /**
+     * `false` for the days after today: they are drawn dim and cannot be selected, like the months after the current
+     * one. A day with a session stays selectable even after today (a session dated ahead by another device or a
+     * wrong clock must remain reachable).
+     */
+    val isSelectable: Boolean,
     val isSelected: Boolean,
     val letters: List<DayLetter>,
 )
@@ -89,12 +104,14 @@ data class CalendarState(
                 canGoNext = month < YearMonth.from(today),
                 doneCount = sessions.count { YearMonth.from(it.date) == month && it.status == SessionStatus.DONE },
                 cells = gridDays(month).map { date ->
+                    val letters = byDay[date].orEmpty().map { DayLetter(it.workoutLetter, it.status == SessionStatus.DONE) }
                     DayCell(
                         date = date,
                         inMonth = YearMonth.from(date) == month,
                         isToday = date == today,
+                        isSelectable = date <= today || letters.isNotEmpty(),
                         isSelected = date == selectedDate,
-                        letters = byDay[date].orEmpty().map { DayLetter(it.workoutLetter, it.status == SessionStatus.DONE) },
+                        letters = letters,
                     )
                 },
                 selectedDate = selectedDate,
@@ -133,49 +150,81 @@ data class CalendarState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(
     private val repository: WorkoutRepository,
-    private val today: () -> LocalDate = LocalDate::now,
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
-    private val month = MutableStateFlow(YearMonth.from(today()))
+    /**
+     * The month the user asked for and the day tapped in it. [selected] `null` (always so right after paging) selects
+     * the default day of the month (see [CalendarState.build]).
+     */
+    private data class Page(val month: YearMonth, val selected: LocalDate? = null)
 
-    /** `null` until the user taps a day: then the default day of the month is selected (see [CalendarState.build]). */
-    private val selected = MutableStateFlow<LocalDate?>(null)
+    private val today = MutableStateFlow(LocalDate.now(clock))
+
+    private val page = MutableStateFlow(Page(YearMonth.from(today.value)))
 
     private val pendingDelete = MutableStateFlow<SessionCard?>(null)
 
-    /** The shown month with the sessions of the visible grid (it reaches into both neighbouring months). */
-    private val monthSessions = month.flatMapLatest { m ->
+    /**
+     * The requested month with the sessions of its grid (it reaches into both neighbouring months). Nothing is emitted
+     * for a month until its sessions have arrived, so paging never shows an empty grid in between.
+     */
+    private val monthSessions = page.map { it.month }.distinctUntilChanged().flatMapLatest { m ->
         combine(
             repository.sessionsInMonth(m.minusMonths(1)),
             repository.sessionsInMonth(m),
             repository.sessionsInMonth(m.plusMonths(1)),
         ) { prev, current, next -> m to (prev + current + next) }
-            .onStart { emit(m to emptyList()) }
     }
 
-    val state: StateFlow<CalendarState> =
-        combine(monthSessions, selected, pendingDelete) { (m, sessions), day, delete ->
-            CalendarState.build(m, today(), sessions, day, delete)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            CalendarState.build(month.value, today(), emptyList(), null),
-        )
+    /** Re-reads the date when the screen is shown and right after every midnight while it stays shown; emits nothing. */
+    private val midnightTicks = flow<Nothing> {
+        while (true) {
+            refreshToday()
+            val now = ZonedDateTime.now(clock)
+            val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+            delay(Duration.between(now, midnight).toMillis() + 1)
+        }
+    }
 
-    fun previousMonth() = showMonth(month.value.minusMonths(1))
+    val state: StateFlow<CalendarState> = merge(
+        combine(monthSessions, page, today, pendingDelete) { (m, sessions), requested, date, delete ->
+            // While the requested month is loading, the previous one stays on screen as it was.
+            if (requested.month == m) CalendarState.build(m, date, sessions, requested.selected, delete) else null
+        }.filterNotNull(),
+        midnightTicks,
+    ).stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        CalendarState.build(page.value.month, today.value, emptyList(), null),
+    )
+
+    /** Re-reads the current date (the screen comes back after midnight). */
+    fun refreshToday() {
+        today.value = LocalDate.now(clock)
+    }
+
+    fun previousMonth() = showMonth(page.value.month.minusMonths(1))
 
     fun nextMonth() {
-        val next = month.value.plusMonths(1)
-        if (next <= YearMonth.from(today())) showMonth(next)
+        val next = page.value.month.plusMonths(1)
+        if (next <= YearMonth.from(today.value)) showMonth(next)
     }
+
+    /** Back to the current month with its default day selected. */
+    fun goToToday() = showMonth(YearMonth.from(today.value))
 
     private fun showMonth(target: YearMonth) {
-        selected.value = null
-        month.value = target
+        page.value = Page(target)
     }
 
+    /** Selects a day of the grid on screen; days that are not [DayCell.isSelectable] are ignored. */
     fun select(date: LocalDate) {
-        selected.value = date
+        val shown = state.value
+        // Another month is loading: the grid on screen is not the one the tap would apply to.
+        if (shown.month != page.value.month) return
+        if (shown.cells.none { it.date == date && it.isSelectable }) return
+        page.update { it.copy(selected = date) }
     }
 
     fun requestDelete(card: SessionCard) {

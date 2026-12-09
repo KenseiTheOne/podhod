@@ -3,6 +3,10 @@ package dev.podhod.app.ui.calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -32,12 +36,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +59,7 @@ import dev.podhod.app.ui.system.PanelRadius
 import dev.podhod.app.ui.system.SystemAlertHeader
 import dev.podhod.app.ui.system.SystemConfirmDialog
 import dev.podhod.app.ui.system.SystemIcons
+import dev.podhod.app.ui.system.SystemTextButton
 import dev.podhod.app.ui.system.SystemTheme
 import dev.podhod.app.ui.system.TouchTarget
 import dev.podhod.app.ui.system.caps
@@ -58,11 +67,13 @@ import dev.podhod.app.ui.system.glowing
 import dev.podhod.app.ui.system.systemGlow
 import dev.podhod.app.ui.system.systemPanel
 import java.time.LocalDate
+import kotlin.math.abs
 
 /** User actions of the calendar screen. */
 class CalendarActions(
     val onPrevMonth: () -> Unit = {},
     val onNextMonth: () -> Unit = {},
+    val onToday: () -> Unit = {},
     val onSelect: (LocalDate) -> Unit = {},
     val onEdit: (SessionCard) -> Unit = {},
     val onDelete: (SessionCard) -> Unit = {},
@@ -82,10 +93,15 @@ fun CalendarScreen(state: CalendarState, actions: CalendarActions, modifier: Mod
             .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Header(state.doneCount)
+        Header(state.doneCount, showToday = state.canGoNext, onToday = actions.onToday)
         MonthBar(state, actions)
-        WeekdayHeader()
-        DayGrid(state, actions.onSelect)
+        Column(
+            modifier = Modifier.monthSwipe(onPrev = actions.onPrevMonth, onNext = actions.onNextMonth),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            WeekdayHeader()
+            DayGrid(state, actions.onSelect)
+        }
         DayPanel(state, actions)
     }
     val pending = state.pendingDelete
@@ -111,10 +127,60 @@ fun deleteQuestion(card: SessionCard): String =
         stringArrayResource(R.array.calendar_months_genitive)[card.date.monthValue - 1],
     )
 
+/**
+ * Pages the month with a horizontal swipe over the grid: right to the previous month, left to the next.
+ *
+ * Only a drag that leaves touch slop mostly sideways (within about 27° of horizontal) is claimed. Anything steeper is
+ * left unconsumed, so a tilted vertical fling that starts on the grid still scrolls the screen, and a tap never leaves
+ * touch slop, so it reaches the day cell.
+ */
+private fun Modifier.monthSwipe(onPrev: () -> Unit, onNext: () -> Unit): Modifier = pointerInput(onPrev, onNext) {
+    val threshold = SwipeThreshold.toPx()
+    awaitEachGesture {
+        // The day cell under the finger has already consumed the down for its own tap.
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var total = 0f
+        val drag = awaitTouchSlopOrCancellation(down.id) { change, over ->
+            if (abs(over.x) > 2 * abs(over.y)) {
+                change.consume()
+                total = over.x
+            }
+        } ?: return@awaitEachGesture
+        val released = horizontalDrag(drag.id) { change ->
+            total += change.positionChange().x
+            change.consume()
+        }
+        if (released) {
+            when {
+                total > threshold -> onPrev()
+                total < -threshold -> onNext()
+            }
+        }
+    }
+}
+
+private val SwipeThreshold = 56.dp
+
 @Composable
-private fun Header(doneCount: Int) {
+private fun Header(doneCount: Int, showToday: Boolean, onToday: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        HeaderTitle(doneCount, Modifier.weight(1f))
+        if (showToday) {
+            // The bottom tab is called "Сегодня" too: a screen reader gets what this button does instead.
+            val description = stringResource(R.string.calendar_today_description)
+            SystemTextButton(
+                text = stringResource(R.string.calendar_today),
+                onClick = onToday,
+                modifier = Modifier.semantics { contentDescription = description },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeaderTitle(doneCount: Int, modifier: Modifier) {
     val c = SystemTheme.colors
-    Column {
+    Column(modifier) {
         Text(stringResource(R.string.calendar_month_count, doneCount), style = SystemTheme.type.caption, color = c.muted)
         Text(
             text = caps(stringResource(R.string.calendar_title)),
@@ -134,7 +200,10 @@ private fun MonthBar(state: CalendarState, actions: CalendarActions) {
         MonthButton(SystemIcons.Back, stringResource(R.string.calendar_prev_month), enabled = true, actions.onPrevMonth)
         Text(
             text = caps(stringResource(R.string.calendar_month_title, months[state.month.monthValue - 1], state.month.year)),
-            modifier = Modifier.weight(1f),
+            // Paging and "Сегодня" change the month without moving focus: announce the new one.
+            modifier = Modifier
+                .weight(1f)
+                .semantics { liveRegion = LiveRegionMode.Polite },
             style = SystemTheme.type.title.copy(fontFamily = SystemTheme.type.label.fontFamily, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em),
             color = SystemTheme.colors.text,
             textAlign = TextAlign.Center,
@@ -207,14 +276,24 @@ private fun DayCellView(cell: DayCell, modifier: Modifier, onClick: () -> Unit) 
     }
     Column(
         modifier = modifier
-            .height(46.dp)
-            .alpha(if (cell.inMonth) 1f else 0.4f)
+            // A minimum, not a fixed height: a large font scale grows the cell instead of clipping the letters.
+            .heightIn(min = 46.dp)
+            .alpha(
+                when {
+                    !cell.inMonth -> 0.4f
+                    // Dimmed less than the neighbouring months, so the edge of the month stays visible.
+                    !cell.isSelectable -> 0.6f
+                    else -> 1f
+                },
+            )
             .systemGlow(if (cell.isSelected) c.checkGlow else null)
             .clip(Shape)
             .background(if (cell.letters.isNotEmpty()) c.soft else Color.Transparent)
             .border(1.dp, border, Shape)
-            .selectable(selected = cell.isSelected, role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics { contentDescription = description },
+            .selectable(selected = cell.isSelected, enabled = cell.isSelectable, role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = description }
+            // Keeps the text off the border once it is taller than the minimum; no effect at the default font scale.
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
@@ -227,11 +306,15 @@ private fun DayCellView(cell: DayCell, modifier: Modifier, onClick: () -> Unit) 
             ),
             color = if (cell.isToday) c.accentText else c.muted,
         )
-        Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            val letterStyle = t.tileLetter.copy(fontSize = 15.sp, lineHeight = 18.sp)
+            // A day without sessions still holds one blank line of the letter style, so all cells are equally tall at
+            // any font scale.
+            if (cell.letters.isEmpty()) Text(" ", style = letterStyle, maxLines = 1)
             cell.letters.forEach { letter ->
                 Text(
                     text = letter.letter,
-                    style = t.tileLetter.copy(fontSize = 15.sp, lineHeight = 18.sp).glowing(letter.done),
+                    style = letterStyle.glowing(letter.done),
                     color = if (letter.done) c.accentText else c.accentText.copy(alpha = 0.4f),
                     maxLines = 1,
                     overflow = TextOverflow.Clip,

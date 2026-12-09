@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backdrop of the adaptive icon. The foreground (mipmap-*/ic_launcher_foreground.png) is full-bleed, fully
+    opaque artwork that carries its own background, so this layer never shows through and stays a plain colour.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#050A14"
+        android:pathData="M0,0h108v108h-108z" />
+</vector>

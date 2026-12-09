@@ -48,6 +48,9 @@ class FirebaseAuthRepository(
         }
         val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
         auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+        // Auth state listeners are not notified when the same account (same uid) signs in again, so the listener
+        // above would keep the profile read before this sign-in: publish the refreshed one here.
+        user.value = auth.currentUser?.toAppUser()
         Result.success(Unit)
     } catch (error: CancellationException) {
         throw error
@@ -81,7 +84,18 @@ class FirebaseAuthRepository(
         return appContext.getString(id)
     }
 
-    private fun FirebaseUser.toAppUser() = AppUser(uid = uid, displayName = displayName, email = email)
+    /**
+     * Prefers the name from the Google profile in [FirebaseUser.getProviderData], which Firebase documents as
+     * updated on sign-in with that provider, over the top-level [FirebaseUser.getDisplayName], which is set once
+     * at sign-up. The top-level name stays as the fallback.
+     */
+    private fun FirebaseUser.toAppUser(): AppUser {
+        val googleName = providerData
+            .firstOrNull { it.providerId == GoogleAuthProvider.PROVIDER_ID }
+            ?.displayName
+            ?.takeIf { it.isNotBlank() }
+        return AppUser(uid = uid, displayName = googleName ?: displayName, email = email)
+    }
 
     private companion object {
         const val TAG = "FirebaseAuthRepo"

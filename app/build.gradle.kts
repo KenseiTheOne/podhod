@@ -1,3 +1,8 @@
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import javax.inject.Inject
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -12,6 +17,70 @@ if (file("google-services.json").exists()) {
     apply(plugin = libs.plugins.google.services.get().pluginId)
 }
 
+// Version from git. The name is `git describe` of the latest `vX.Y.Z` tag ("0.1.0", "0.1.0-3-gabc1234"), plus
+// "-dirty" when `git status` reports anything, untracked files included. The code is the commit count: it grows
+// with every commit only while history stays linear, so a build of an older commit, or of a branch that was
+// squashed or rebased to fewer commits, gets a lower code and Android refuses to install it over a newer one
+// (uninstall first). Both need the full history with tags (CI: `fetch-depth: 0`); without it each falls back
+// to a placeholder and the build warns why.
+abstract class GitVersion : ValueSource<String, GitVersion.Params> {
+    interface Params : ValueSourceParameters {
+        val rootDir: DirectoryProperty
+    }
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    /**
+     * Three lines: the version name, the version code, and why any of the two is missing (each may be empty).
+     * Never throws: a value source that fails is recorded as a failure by the configuration cache and breaks
+     * the build, so a missing git binary must come out as a value, like any other reason to fall back.
+     */
+    override fun obtain(): String {
+        val (name, code, problem) = describe()
+        return "$name\n$code\n$problem"
+    }
+
+    private fun describe(): Triple<String, String, String> {
+        val root = parameters.rootDir.get().asFile
+        val topLevel = git("rev-parse", "--show-toplevel")
+        if (topLevel.isEmpty()) return Triple("", "", "git is not available or this is not a git checkout")
+        // A copy of the sources inside some other repository must not take that repository's tags and count.
+        val ownRepository = runCatching { Files.isSameFile(File(topLevel).toPath(), root.toPath()) }.getOrDefault(false)
+        if (!ownRepository) return Triple("", "", "the enclosing git repository ($topLevel) is not this project")
+        if (git("rev-parse", "--is-shallow-repository") == "true") {
+            return Triple("", "", "this is a shallow clone, fetch the full history with tags")
+        }
+        val code = git("rev-list", "--count", "HEAD")
+        val tag = git("describe", "--tags", "--match", "v[0-9]*")
+        if (tag.isEmpty()) return Triple("", code, "no vX.Y.Z tag is reachable from HEAD")
+        val dirty = git("--no-optional-locks", "status", "--porcelain").isNotEmpty()
+        return Triple(tag.removePrefix("v") + if (dirty) "-dirty" else "", code, "")
+    }
+
+    /** Trimmed stdout of a git command run in the root directory, or "" when it fails in any way. */
+    private fun git(vararg args: String): String = try {
+        val stdout = ByteArrayOutputStream()
+        val result = execOperations.exec {
+            commandLine("git", *args)
+            workingDir = parameters.rootDir.get().asFile
+            standardOutput = stdout
+            errorOutput = OutputStream.nullOutputStream()
+            isIgnoreExitValue = true
+        }
+        if (result.exitValue == 0) stdout.toString(Charsets.UTF_8).trim() else ""
+    } catch (_: Exception) {
+        ""
+    }
+}
+
+val gitVersion = providers.of(GitVersion::class) { parameters.rootDir = layout.settingsDirectory }.get().split("\n")
+val gitVersionName = gitVersion[0].ifEmpty { "0.0.0-dev" }
+val gitVersionCode = gitVersion[1].toIntOrNull() ?: 1
+if (gitVersion[2].isNotEmpty()) {
+    logger.warn("Version falls back to $gitVersionName ($gitVersionCode): ${gitVersion[2]}.")
+}
+
 android {
     namespace = "dev.podhod.app"
     compileSdk = 36
@@ -21,8 +90,8 @@ android {
         applicationId = "dev.podhod.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = gitVersionCode
+        versionName = gitVersionName
         buildConfigField("boolean", "USE_FAKE_BACKEND", (!file("google-services.json").exists()).toString())
     }
 

@@ -35,16 +35,18 @@ import org.junit.Test
  */
 class CalendarScreenshotTest {
 
+    private val device = DeviceConfig.PIXEL_5.copy(
+        screenWidth = 390 * 3,
+        screenHeight = 1020 * 3,
+        xdpi = 480,
+        ydpi = 480,
+        density = Density.XXHIGH,
+        softButtons = false,
+    )
+
     @get:Rule
     val paparazzi = Paparazzi(
-        deviceConfig = DeviceConfig.PIXEL_5.copy(
-            screenWidth = 390 * 3,
-            screenHeight = 1020 * 3,
-            xdpi = 480,
-            ydpi = 480,
-            density = Density.XXHIGH,
-            softButtons = false,
-        ),
+        deviceConfig = device,
         theme = "android:Theme.Material.NoActionBar",
         showSystemUi = false,
         useDeviceResolution = true,
@@ -53,10 +55,9 @@ class CalendarScreenshotTest {
     private val zone = ZoneId.of("Europe/Moscow")
     private val today = LocalDate.of(2026, 12, 4)
 
-    private fun seedState(): CalendarState = runBlocking {
+    private fun seedState(month: YearMonth = YearMonth.from(today)): CalendarState = runBlocking {
         val clock = Clock.fixed(today.atTime(12, 0).atZone(zone).toInstant(), zone)
         val repo = InMemoryWorkoutRepository.seeded(clock)
-        val month = YearMonth.from(today)
         val sessions = listOf(month.minusMonths(1), month, month.plusMonths(1)).flatMap { repo.sessionsInMonth(it).first() }
         CalendarState.build(month, today, sessions, selected = null)
     }
@@ -67,17 +68,32 @@ class CalendarScreenshotTest {
     @Test
     fun calendarLight() = snapshot(ThemeMode.Light)
 
+    /** A past month shows the "Сегодня" button next to the title. */
+    @Test
+    fun calendarPastMonthDark() = snapshot(ThemeMode.Dark, month = YearMonth.from(today).minusMonths(1))
+
     @Test
     fun calendarDeleteDark() = snapshot(ThemeMode.Dark, deleteDialog = true)
 
-    private fun snapshot(mode: ThemeMode, deleteDialog: Boolean = false) {
-        val state = seedState()
+    /** A large system font grows the day cells instead of clipping the workout letters. The screen alone, no tab bar. */
+    @Test
+    fun calendarLargeFontDark() = snapshot(ThemeMode.Dark, fontScale = 1.5f, bottomBar = false)
+
+    private fun snapshot(
+        mode: ThemeMode,
+        deleteDialog: Boolean = false,
+        month: YearMonth = YearMonth.from(today),
+        fontScale: Float = 1f,
+        bottomBar: Boolean = true,
+    ) {
+        val state = seedState(month)
+        if (fontScale != 1f) paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(fontScale = fontScale))
         paparazzi.snapshot {
             SystemTheme(mode) {
                 Box(Modifier.fillMaxSize().systemBackground()) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) { CalendarScreen(state, CalendarActions(), showDialog = false) }
-                        SystemBottomBar(selected = SystemTab.Calendar, onSelect = {})
+                        if (bottomBar) SystemBottomBar(selected = SystemTab.Calendar, onSelect = {})
                     }
                     if (deleteDialog) {
                         // Paparazzi does not draw dialog windows: the scrim and the window are drawn in place.

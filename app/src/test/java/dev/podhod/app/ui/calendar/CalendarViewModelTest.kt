@@ -1,18 +1,26 @@
 package dev.podhod.app.ui.calendar
 
 import dev.podhod.app.data.InMemoryWorkoutRepository
+import dev.podhod.app.data.WorkoutRepository
+import dev.podhod.app.domain.Session
 import dev.podhod.app.domain.SessionStatus
 import java.time.Clock
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -36,9 +44,29 @@ class CalendarViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel(repo: InMemoryWorkoutRepository = InMemoryWorkoutRepository.seeded(clock)): CalendarViewModel {
-        val vm = CalendarViewModel(repo) { today }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+    /** A clock the test moves by hand. */
+    private inner class MutableClock(var now: LocalDateTime) : Clock() {
+        override fun getZone(): ZoneId = this@CalendarViewModelTest.zone
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant(): Instant = now.atZone(this@CalendarViewModelTest.zone).toInstant()
+    }
+
+    /** Holds back the sessions of every month subscribed to while [open] is `false`, like a slow first snapshot. */
+    private class GatedRepository(private val inner: WorkoutRepository) : WorkoutRepository by inner {
+        val open = MutableStateFlow(true)
+
+        override fun sessionsInMonth(month: YearMonth): Flow<List<Session>> =
+            inner.sessionsInMonth(month).onStart { open.first { it } }
+    }
+
+    /** A view model with a subscriber, as on screen; [seen] collects every state it shows. */
+    private fun TestScope.viewModel(
+        repo: WorkoutRepository = InMemoryWorkoutRepository.seeded(clock),
+        now: Clock = clock,
+        seen: MutableList<CalendarState>? = null,
+    ): CalendarViewModel {
+        val vm = CalendarViewModel(repo, now)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { seen?.add(it) } }
         return vm
     }
 
@@ -99,6 +127,154 @@ class CalendarViewModelTest {
         vm.nextMonth()
         vm.nextMonth() // beyond the current month: ignored
         assertEquals(YearMonth.of(2026, 12), vm.state.value.month)
+    }
+
+    @Test
+    fun `today jumps back to the current month from far away`() = runTest {
+        val vm = viewModel()
+        repeat(14) { vm.previousMonth() }
+        vm.select(LocalDate.of(2025, 10, 7))
+        assertEquals(YearMonth.of(2025, 10), vm.state.value.month)
+
+        vm.goToToday()
+        val state = vm.state.value
+
+        assertEquals(YearMonth.of(2026, 12), state.month)
+        assertFalse(state.canGoNext)
+        assertEquals(LocalDate.of(2026, 12, 2), state.selectedDate) // the default day: latest with a session
+    }
+
+    @Test
+    fun `days after today cannot be selected`() = runTest {
+        val vm = viewModel()
+        val before = vm.state.value.selectedDate
+
+        vm.select(today.plusDays(1))
+
+        assertEquals(before, vm.state.value.selectedDate)
+        assertFalse(vm.state.value.cell(today.plusDays(1)).isSelectable)
+        assertTrue(vm.state.value.cell(today).isSelectable)
+    }
+
+    @Test
+    fun `today can be selected`() = runTest {
+        val vm = viewModel()
+
+        vm.select(today)
+
+        assertEquals(today, vm.state.value.selectedDate)
+        assertTrue(vm.state.value.cell(today).isSelected)
+    }
+
+    @Test
+    fun `a session dated after today keeps its day selectable`() = runTest {
+        val repo = InMemoryWorkoutRepository.seeded(clock)
+        val program = repo.programs().first().single()
+        val ahead = today.plusDays(2)
+        repo.startSession(program.id, program.workouts[1], ahead)
+        val vm = viewModel(repo)
+
+        // The latest day with a session is the default one, and it is after today.
+        assertEquals(ahead, vm.state.value.selectedDate)
+        assertTrue(vm.state.value.cell(ahead).isSelectable)
+        assertFalse(vm.state.value.cell(today.plusDays(1)).isSelectable)
+
+        vm.select(today)
+        assertEquals(today, vm.state.value.selectedDate)
+        vm.select(ahead) // the way back to the session
+        assertEquals(ahead, vm.state.value.selectedDate)
+        assertEquals("B", vm.state.value.selectedSessions.single().letter)
+
+        vm.select(today.plusDays(1)) // an empty day after today is still off limits
+        assertEquals(ahead, vm.state.value.selectedDate)
+    }
+
+    @Test
+    fun `refresh after midnight moves today and opens the new day`() = runTest {
+        val clock = MutableClock(today.atTime(22, 0))
+        val vm = viewModel(now = clock)
+        val tomorrow = today.plusDays(1)
+        assertFalse(vm.state.value.cell(tomorrow).isSelectable)
+
+        clock.now = tomorrow.atTime(8, 0)
+        vm.select(tomorrow) // the date has not been re-read yet: the grid still shows the day as closed
+        assertFalse(vm.state.value.cell(tomorrow).isSelected)
+
+        vm.refreshToday()
+        val state = vm.state.value
+        assertEquals(tomorrow, state.today)
+        assertTrue(state.cell(tomorrow).isToday)
+        assertTrue(state.cell(tomorrow).isSelectable)
+        assertFalse(state.cell(today).isToday)
+
+        vm.select(tomorrow)
+        assertEquals(tomorrow, vm.state.value.selectedDate)
+    }
+
+    @Test
+    fun `refresh in a new month allows paging forward to it`() = runTest {
+        val clock = MutableClock(LocalDate.of(2026, 12, 31).atTime(22, 0))
+        val vm = viewModel(now = clock)
+        assertFalse(vm.state.value.canGoNext)
+
+        clock.now = LocalDate.of(2027, 1, 1).atTime(8, 0)
+        vm.nextMonth() // the date has not been re-read yet
+        assertEquals(YearMonth.of(2026, 12), vm.state.value.month)
+
+        vm.refreshToday()
+        assertTrue(vm.state.value.canGoNext)
+
+        vm.nextMonth()
+        val state = vm.state.value
+        assertEquals(YearMonth.of(2027, 1), state.month)
+        assertFalse(state.canGoNext)
+        assertEquals(LocalDate.of(2027, 1, 1), state.selectedDate)
+    }
+
+    @Test
+    fun `today rolls over at midnight while the screen is shown`() = runTest {
+        val clock = MutableClock(today.atTime(23, 59))
+        val vm = viewModel(now = clock)
+        val tomorrow = today.plusDays(1)
+
+        clock.now = today.atTime(23, 59, 30)
+        advanceTimeBy(30_000)
+        assertEquals(today, vm.state.value.today) // not midnight yet
+
+        clock.now = tomorrow.atTime(0, 0, 1)
+        advanceTimeBy(31_000)
+        assertEquals(tomorrow, vm.state.value.today)
+        assertTrue(vm.state.value.cell(tomorrow).isToday)
+        assertTrue(vm.state.value.cell(tomorrow).isSelectable)
+
+        // And again a day later.
+        clock.now = tomorrow.plusDays(1).atTime(0, 0, 1)
+        advanceTimeBy(24 * 60 * 60 * 1000L)
+        assertEquals(tomorrow.plusDays(1), vm.state.value.today)
+    }
+
+    @Test
+    fun `paging keeps the shown month until the new one has loaded`() = runTest {
+        val repo = GatedRepository(InMemoryWorkoutRepository.seeded(clock))
+        val seen = mutableListOf<CalendarState>()
+        val vm = viewModel(repo, seen = seen)
+        vm.select(today)
+        val december = vm.state.value
+
+        repo.open.value = false
+        vm.previousMonth()
+        assertEquals(december, vm.state.value) // nothing changes on screen, the selection included
+
+        vm.select(LocalDate.of(2026, 12, 3)) // a tap on the outgoing grid is dropped
+        assertEquals(december, vm.state.value)
+
+        repo.open.value = true
+        val november = vm.state.value
+        assertEquals(YearMonth.of(2026, 11), november.month)
+        assertEquals(13, november.doneCount)
+        assertEquals(LocalDate.of(2026, 11, 30), november.selectedDate) // the default day, not the dropped tap
+        // November was never shown without its sessions.
+        assertTrue(seen.filter { it.month == YearMonth.of(2026, 11) }.all { it.doneCount == 13 })
     }
 
     @Test
