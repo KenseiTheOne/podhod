@@ -174,9 +174,6 @@ private fun OtherQuestPicker() {
 @Immutable
 private data class MockSet(val kg: Double, val reps: Int, val done: Boolean)
 
-private fun formatKg(kg: Double): String =
-    if (kg % 1.0 == 0.0) kg.toLong().toString() else kg.toString().replace('.', ',')
-
 @Composable
 private fun ExerciseWindow() {
     val c = SystemTheme.colors
@@ -204,14 +201,14 @@ private fun ExerciseWindow() {
         sets.forEachIndexed { i, s ->
             SetRow(
                 number = i + 1,
-                kg = formatKg(s.kg),
+                kg = s.kg,
                 reps = s.reps.toString(),
                 done = s.done,
                 onToggle = { sets[i] = s.copy(done = !s.done) },
-                onKgMinus = { sets[i] = s.copy(kg = (s.kg - 2.5).coerceAtLeast(0.0)) },
-                onKgPlus = { sets[i] = s.copy(kg = s.kg + 2.5) },
+                onKgChange = { sets[i] = sets[i].copy(kg = it) },
                 onRepsMinus = { sets[i] = s.copy(reps = (s.reps - 1).coerceAtLeast(0)) },
                 onRepsPlus = { sets[i] = s.copy(reps = s.reps + 1) },
+                onDelete = { if (sets.size > 1) sets.removeAt(i) },
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

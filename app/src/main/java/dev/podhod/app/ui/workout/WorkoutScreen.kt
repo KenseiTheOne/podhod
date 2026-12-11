@@ -51,11 +51,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.podhod.app.R
-import dev.podhod.app.domain.Format
 import dev.podhod.app.ui.system.GlowButton
 import dev.podhod.app.ui.system.PanelRadius
 import dev.podhod.app.ui.system.SetRow
@@ -76,10 +76,11 @@ import dev.podhod.app.ui.system.systemPanel
 data class WorkoutCallbacks(
     val onBack: () -> Unit = {},
     val onToggleSet: (exercise: Int, set: Int) -> Unit = { _, _ -> },
-    val onKg: (exercise: Int, set: Int, direction: Int) -> Unit = { _, _, _ -> },
+    val onKg: (exercise: Int, set: Int, kg: Double) -> Unit = { _, _, _ -> },
     val onReps: (exercise: Int, set: Int, delta: Int) -> Unit = { _, _, _ -> },
     val onAddSet: (exercise: Int) -> Unit = {},
     val onRemoveLast: (exercise: Int) -> Unit = {},
+    val onRemoveSet: (exercise: Int, set: Int) -> Unit = { _, _ -> },
     val onAddExercise: () -> Unit = {},
     val onFinish: () -> Unit = {},
     val onCancel: () -> Unit = {},
@@ -99,8 +100,11 @@ fun WorkoutScreen(state: WorkoutState, callbacks: WorkoutCallbacks, modifier: Mo
 @Composable
 private fun Workout(state: WorkoutState, callbacks: WorkoutCallbacks, modifier: Modifier) {
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
+    /** The set waiting for "Удалить подход N?": exercise and set indices. */
+    var confirmDelete by rememberSaveable { mutableStateOf<Pair<Int, Int>?>(null) }
     val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
+    val keys = remember(state.exercises) { exerciseKeys(state.exercises) }
     // Keeps the text on screen while the toast animates out.
     var shownToast by remember { mutableStateOf(state.toast) }
     if (state.toast != null) shownToast = state.toast
@@ -112,20 +116,21 @@ private fun Workout(state: WorkoutState, callbacks: WorkoutCallbacks, modifier: 
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp),
             ) {
-                itemsIndexed(state.exercises, key = { index, ex -> "$index:${ex.exerciseId}" }) { index, exercise ->
+                itemsIndexed(state.exercises, key = { index, _ -> keys[index] }) { index, exercise ->
                     ExercisePanel(
                         exercise = exercise,
                         finished = state.finished,
-                        kgStep = state.kgStep,
+                        last = index == state.exercises.lastIndex,
                         onToggle = { set ->
                             val wasDone = exercise.sets.getOrNull(set)?.done == true
                             haptic.performHapticFeedback(if (wasDone) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                             callbacks.onToggleSet(index, set)
                         },
-                        onKg = { set, direction -> callbacks.onKg(index, set, direction) },
+                        onKg = { set, kg -> callbacks.onKg(index, set, kg) },
                         onReps = { set, delta -> callbacks.onReps(index, set, delta) },
                         onAddSet = { callbacks.onAddSet(index) },
                         onRemoveLast = { callbacks.onRemoveLast(index) },
+                        onDeleteSet = { set -> confirmDelete = index to set },
                         modifier = Modifier.padding(bottom = 12.dp),
                     )
                 }
@@ -151,6 +156,24 @@ private fun Workout(state: WorkoutState, callbacks: WorkoutCallbacks, modifier: 
             FloatingToast(visible = state.toast != null, toast = shownToast)
         }
         BottomBar(state.finished, callbacks.onFinish)
+    }
+    val deleting = confirmDelete?.let { (ex, set) -> state.exercises.getOrNull(ex)?.takeIf { set in it.sets.indices }?.let { it to set } }
+    if (deleting != null) {
+        SystemConfirmDialog(
+            title = stringResource(R.string.workout_delete_set_title),
+            text = deleteSetQuestion(deleting.first, deleting.second),
+            confirmLabel = stringResource(R.string.workout_delete_set_confirm),
+            dismissLabel = stringResource(R.string.workout_delete_set_dismiss),
+            onConfirm = {
+                val (ex, set) = confirmDelete ?: return@SystemConfirmDialog
+                confirmDelete = null
+                callbacks.onRemoveSet(ex, set)
+            },
+            onDismiss = { confirmDelete = null },
+        )
+    } else if (confirmDelete != null) {
+        // The set went away under the dialog (edited elsewhere): nothing to ask about.
+        confirmDelete = null
     }
     if (confirmCancel) {
         SystemConfirmDialog(
@@ -265,17 +288,17 @@ private fun Toast(toast: WorkoutToast, modifier: Modifier = Modifier) {
 private fun ExercisePanel(
     exercise: ExerciseUi,
     finished: Boolean,
-    kgStep: Double,
+    last: Boolean,
     onToggle: (Int) -> Unit,
-    onKg: (Int, Int) -> Unit,
+    onKg: (Int, Double) -> Unit,
     onReps: (Int, Int) -> Unit,
     onAddSet: () -> Unit,
     onRemoveLast: () -> Unit,
+    onDeleteSet: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = SystemTheme.colors
     val t = SystemTheme.type
-    val stepDescription = stringResource(R.string.workout_kg_step, Format.kg(kgStep))
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -306,15 +329,16 @@ private fun ExercisePanel(
         exercise.sets.forEachIndexed { i, set ->
             SetRow(
                 number = i + 1,
-                kg = Format.kg(set.kg),
+                kg = set.kg,
                 reps = set.reps.toString(),
                 done = set.done,
                 onToggle = { onToggle(i) },
-                onKgMinus = { onKg(i, -1) },
-                onKgPlus = { onKg(i, 1) },
+                onKgChange = { onKg(i, it) },
                 onRepsMinus = { onReps(i, -1) },
                 onRepsPlus = { onReps(i, 1) },
-                kgStepDescription = stepDescription,
+                onDelete = { onDeleteSet(i) },
+                // The last weight of the session closes the keyboard; every other one moves on to the next set.
+                kgImeAction = if (last && i == exercise.sets.lastIndex) ImeAction.Done else ImeAction.Next,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -331,6 +355,27 @@ private fun ExercisePanel(
                 capsStyle = false,
             )
         }
+    }
+}
+
+/**
+ * "Удалить подход 2 упражнения «Становая тяга»?"; for the only set, also that the exercise leaves the session.
+ */
+@Composable
+internal fun deleteSetQuestion(exercise: ExerciseUi, set: Int): String {
+    val question = stringResource(R.string.workout_delete_set_question, set + 1, exercise.name)
+    return if (exercise.sets.size > 1) question else "$question ${stringResource(R.string.workout_delete_set_last)}"
+}
+
+/**
+ * Stable list keys: the exercise id, plus its occurrence number when the session holds the same exercise twice.
+ * Index-free, so removing an exercise does not re-create the panels below it (and drop a weight being typed).
+ */
+internal fun exerciseKeys(exercises: List<ExerciseUi>): List<String> {
+    val seen = HashMap<String, Int>()
+    return exercises.map { ex ->
+        val n = seen.merge(ex.exerciseId, 1, Int::plus)!!
+        if (n == 1) ex.exerciseId else "${ex.exerciseId}#$n"
     }
 }
 

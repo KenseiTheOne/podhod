@@ -27,7 +27,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.podhod.app.AppContainer
 import dev.podhod.app.R
+import dev.podhod.app.ui.common.appContainer
 import dev.podhod.app.ui.common.appViewModel
+import dev.podhod.app.ui.update.UpdateConfirmations
 import dev.podhod.app.ui.system.SystemAlertHeader
 import dev.podhod.app.ui.system.SystemTheme
 import dev.podhod.app.ui.system.ThemeMode
@@ -95,6 +97,7 @@ fun PodhodRoot() {
     val mode = theme ?: return
     SystemTheme(mode) {
         SystemBarsStyle(dark = SystemTheme.colors.isDark)
+        appContainer().let { UpdateConfirmations(it.updatePlatform, it.updateManager) }
         Box(Modifier.fillMaxSize().systemBackground()) {
             when (stage) {
                 AppStage.SignedOut -> PodhodNavHost(signedIn = false)

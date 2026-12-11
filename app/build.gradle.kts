@@ -1,6 +1,7 @@
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.Properties
 import javax.inject.Inject
 
 plugins {
@@ -95,10 +96,30 @@ android {
         buildConfigField("boolean", "USE_FAKE_BACKEND", (!file("google-services.json").exists()).toString())
     }
 
+    // Release signing key lives outside the repository. The properties file (storeFile, storePassword, keyAlias,
+    // keyPassword) is found through the PODHOD_KEYSTORE_PROPERTIES environment variable, else at
+    // ~/.config/podhod/keystore.properties. Without it the release build is left unsigned and the build warns.
+    val keystoreProperties = (System.getenv("PODHOD_KEYSTORE_PROPERTIES")
+        ?: "${System.getProperty("user.home")}/.config/podhod/keystore.properties").let(::File)
+    val releaseSigning = if (keystoreProperties.isFile) {
+        val props = Properties().apply { keystoreProperties.inputStream().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = File(props.getProperty("storeFile"))
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    } else {
+        logger.warn("Release build is unsigned: no keystore properties at $keystoreProperties.")
+        null
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = releaseSigning
         }
     }
 

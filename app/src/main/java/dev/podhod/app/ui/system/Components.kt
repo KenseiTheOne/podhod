@@ -22,13 +22,22 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -38,14 +47,17 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -53,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import dev.podhod.app.R
+import dev.podhod.app.domain.Format
 
 private val ControlShape = RoundedCornerShape(PanelRadius)
 private val SmallShape = RoundedCornerShape(3.dp)
@@ -209,7 +222,7 @@ fun SystemTile(
     }
 }
 
-/** Segmented choice inside a field (theme, weight step). */
+/** Segmented choice inside a field (theme). */
 @Composable
 fun SystemSegmented(
     options: List<String>,
@@ -326,10 +339,14 @@ fun SetCheck(
     }
 }
 
-/** Column widths of a set row, as in the prototype's grid (44 / 148 / 128). */
+/**
+ * Column widths of a set row: the prototype's grid (44 / 148 / 128) with the weight typed instead of stepped, so its
+ * column gives up room for the delete cross. The four columns with their gaps fill a 390 dp phone.
+ */
 val SetCheckColumn = TouchTarget
-val SetKgColumn = 148.dp
+val SetKgColumn = 96.dp
 val SetRepsColumn = 128.dp
+val SetDeleteColumn = 48.dp
 
 /** Caps column titles above set rows. */
 @Composable
@@ -348,20 +365,25 @@ fun SetTableHeader(
     }
 }
 
-/** One set: check, weight stepper, reps stepper. A done row gets the soft accent background. */
+/**
+ * One set: check, weight field, reps stepper and a delete cross. A done row gets the soft accent background.
+ *
+ * [kgImeAction] is the keyboard action of the weight field: [ImeAction.Next] moves to the next weight field,
+ * [ImeAction.Done] hides the keyboard.
+ */
 @Composable
 fun SetRow(
     number: Int,
-    kg: String,
+    kg: Double,
     reps: String,
     done: Boolean,
     onToggle: () -> Unit,
-    onKgMinus: () -> Unit,
-    onKgPlus: () -> Unit,
+    onKgChange: (Double) -> Unit,
     onRepsMinus: () -> Unit,
     onRepsPlus: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    kgStepDescription: String = stringResource(R.string.set_kg_step_default),
+    kgImeAction: ImeAction = ImeAction.Next,
 ) {
     val c = SystemTheme.colors
     Row(
@@ -379,13 +401,11 @@ fun SetRow(
             onToggle = onToggle,
             description = stringResource(if (done) R.string.set_done_description else R.string.set_todo_description, number),
         )
-        Stepper(
-            value = kg,
-            onMinus = onKgMinus,
-            onPlus = onKgPlus,
-            minusDescription = stringResource(R.string.set_kg_minus, kgStepDescription),
-            plusDescription = stringResource(R.string.set_kg_plus, kgStepDescription),
-            valueDescription = stringResource(R.string.set_column_kg),
+        WeightField(
+            kg = kg,
+            onKgChange = onKgChange,
+            description = stringResource(R.string.set_kg_field_description, number),
+            imeAction = kgImeAction,
             modifier = Modifier.width(SetKgColumn),
         )
         Stepper(
@@ -397,7 +417,83 @@ fun SetRow(
             valueDescription = stringResource(R.string.set_column_reps),
             modifier = Modifier.width(SetRepsColumn),
         )
+        val deleteDescription = stringResource(R.string.set_delete_description, number)
+        Box(
+            modifier = Modifier
+                .size(SetDeleteColumn)
+                .clip(ControlShape)
+                .clickable(role = Role.Button, onClick = onDelete)
+                .clearAndSetSemantics { contentDescription = deleteDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(SystemIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp), tint = c.muted)
+        }
     }
+}
+
+/**
+ * Weight typed by hand, in the stepper's field look. Accepts "." and "," and up to 2 decimals ([Format.isKgInput]);
+ * other characters are dropped as they are typed.
+ *
+ * While focused it shows the text as typed and reports every complete number through [onKgChange], so the edit is
+ * saved without waiting for the focus to leave. Unfocused, it shows [kg] formatted ("102,5"); leaving it empty
+ * sets 0.
+ */
+@Composable
+fun WeightField(
+    kg: Double,
+    onKgChange: (Double) -> Unit,
+    description: String,
+    modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Next,
+) {
+    val c = SystemTheme.colors
+    val focusManager = LocalFocusManager.current
+    val formatted = Format.kg(kg)
+    var focused by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf(formatted) }
+    BasicTextField(
+        value = if (focused) typed else formatted,
+        onValueChange = { text ->
+            if (Format.isKgInput(text)) {
+                typed = text
+                Format.parseKg(text)?.let { if (it != kg) onKgChange(it) }
+            }
+        },
+        modifier = modifier
+            .onFocusChanged { state ->
+                if (state.isFocused == focused) return@onFocusChanged
+                if (state.isFocused) {
+                    typed = formatted
+                } else {
+                    val value = Format.parseKg(typed) ?: 0.0
+                    if (value != kg) onKgChange(value)
+                }
+                focused = state.isFocused
+            }
+            .semantics { contentDescription = description },
+        singleLine = true,
+        textStyle = SystemTheme.type.number.copy(color = c.text, textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(c.accent),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = imeAction),
+        keyboardActions = KeyboardActions(
+            onNext = { if (!focusManager.moveFocus(FocusDirection.Next)) focusManager.clearFocus() },
+            onDone = { focusManager.clearFocus() },
+        ),
+        decorationBox = { inner ->
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = TouchTarget + 2.dp)
+                    .clip(ControlShape)
+                    .background(c.field)
+                    .border(1.dp, if (focused) c.accent else c.fieldBorder, ControlShape)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                inner()
+            }
+        },
+    )
 }
 
 /** Widens the element by [amount] on each side (CSS negative horizontal margin). */
@@ -555,6 +651,7 @@ object SystemIcons {
     val CheckBold = strokeIcon("CheckBold", 3f, "M5 12l5 5 9-10")
     val Clock = strokeIcon("Clock", 2.5f, "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 7v5l3 2")
     val Back = strokeIcon("Back", 2f, "M15 18l-6-6 6-6")
+    val Close = strokeIcon("Close", 2f, "M6 6l12 12M18 6L6 18")
     /** The app mark: the dumbbell with a slightly heavier stroke, as on the sign-in screen. */
     val Logo = strokeIcon("Logo", 2.2f, "M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12")
     val Person = strokeIcon("Person", 2f, "M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6")

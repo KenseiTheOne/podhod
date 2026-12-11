@@ -27,14 +27,13 @@ data class SettingsState(
     val user: AppUser? = null,
     val pendingWrites: Boolean = false,
     val theme: ThemeMode = ThemeMode.Dark,
-    val weightStepKg: Double = 2.5,
     val export: ExportStatus = ExportStatus.Idle,
     val confirmSignOut: Boolean = false,
 )
 
 /**
  * Settings: the theme lives on the device ([themeMode] / [saveTheme], backed by the DataStore at the app root, so
- * the whole app re-themes as soon as it is written); the weight step is synced through the repository.
+ * the whole app re-themes as soon as it is written); the repository gives the sync state and the export data.
  */
 class SettingsViewModel(
     private val auth: AuthRepository,
@@ -53,18 +52,13 @@ class SettingsViewModel(
             auth.currentUser,
             repository.hasPendingWrites(),
             themeMode,
-            repository.settings(),
             combine(export, confirmSignOut, ::Pair),
-        ) { user, pending, theme, settings, (exportStatus, signOut) ->
-            SettingsState(user, pending, theme, settings.weightStepKg, exportStatus, signOut)
+        ) { user, pending, theme, (exportStatus, signOut) ->
+            SettingsState(user, pending, theme, exportStatus, signOut)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState(user = auth.currentUser.value))
 
     fun setTheme(mode: ThemeMode) {
         viewModelScope.launch { saveTheme(mode) }
-    }
-
-    fun setWeightStep(kg: Double) {
-        viewModelScope.launch { repository.setWeightStep(kg) }
     }
 
     /** Writes the export into the stream from [open] (the document the user picked); `null` counts as a failure. */
@@ -102,8 +96,6 @@ class SettingsViewModel(
     }
 
     companion object {
-        /** The weight step choices, kg. */
-        val WEIGHT_STEPS = listOf(1.0, 2.5, 5.0)
         private const val TAG = "Settings"
     }
 }

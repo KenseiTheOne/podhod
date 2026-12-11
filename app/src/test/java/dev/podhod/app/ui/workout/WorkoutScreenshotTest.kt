@@ -1,12 +1,18 @@
 package dev.podhod.app.ui.workout
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import dev.podhod.app.domain.SetEntry
+import dev.podhod.app.ui.system.ConfirmPanel
 import dev.podhod.app.ui.system.SystemTheme
 import dev.podhod.app.ui.system.ThemeMode
 import dev.podhod.app.ui.system.systemBackground
@@ -63,11 +69,39 @@ class WorkoutScreenshotTest {
     @Test
     fun workoutLight() = snapshot(ThemeMode.Light)
 
-    private fun snapshot(mode: ThemeMode) {
+    /** "Удалить подход 3?" over the screen, for an ordinary set. */
+    @Test
+    fun workoutDeleteSetDark() = snapshot(ThemeMode.Dark, deleteSet = state.exercises[0] to 2)
+
+    /** The same question for the only set of an exercise: it says the exercise leaves the session. */
+    @Test
+    fun workoutDeleteLastSetLight() = snapshot(
+        ThemeMode.Light,
+        deleteSet = ExerciseUi("curl", "Подъём штанги на бицепс", null, listOf(SetEntry(32.5, 10))) to 0,
+    )
+
+    private fun snapshot(mode: ThemeMode, deleteSet: Pair<ExerciseUi, Int>? = null) {
         paparazzi.snapshot {
             SystemTheme(mode) {
                 Box(Modifier.fillMaxSize().systemBackground()) {
                     WorkoutScreen(state, WorkoutCallbacks())
+                    if (deleteSet != null) {
+                        // Paparazzi does not draw dialog windows: the scrim and the window are drawn in place.
+                        Box(
+                            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ConfirmPanel(
+                                title = "Подтверждение",
+                                text = deleteSetQuestion(deleteSet.first, deleteSet.second),
+                                confirmLabel = "Удалить",
+                                dismissLabel = "Отмена",
+                                onConfirm = {},
+                                onDismiss = {},
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

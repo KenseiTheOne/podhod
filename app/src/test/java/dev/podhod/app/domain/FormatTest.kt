@@ -1,6 +1,9 @@
 package dev.podhod.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FormatTest {
@@ -41,5 +44,56 @@ class FormatTest {
     fun `floating point noise is rounded away`() {
         assertEquals("0,3", Format.kg(0.1 + 0.2))
         assertEquals("100", Format.kg(99.999999))
+    }
+
+    @Test
+    fun `typed weight takes a dot or a comma`() {
+        assertEquals(102.5, Format.parseKg("102.5")!!, 0.0)
+        assertEquals(102.5, Format.parseKg("102,5")!!, 0.0)
+        assertEquals(1.25, Format.parseKg("1,25")!!, 0.0)
+        assertEquals(100.0, Format.parseKg("100")!!, 0.0)
+        assertEquals(0.0, Format.parseKg("0")!!, 0.0)
+    }
+
+    @Test
+    fun `unfinished typed weight parses to what is there`() {
+        assertEquals(102.0, Format.parseKg("102,")!!, 0.0)
+        assertEquals(0.5, Format.parseKg(",5")!!, 0.0)
+        assertEquals(7.0, Format.parseKg("007")!!, 0.0)
+    }
+
+    @Test
+    fun `no number yet parses to null`() {
+        assertNull(Format.parseKg(""))
+        assertNull(Format.parseKg(","))
+        assertNull(Format.parseKg("."))
+    }
+
+    @Test
+    fun `text that is not a weight parses to null`() {
+        assertNull(Format.parseKg("abc"))
+        assertNull(Format.parseKg("1.2.3"))
+        assertNull(Format.parseKg("1,2,3"))
+        assertNull(Format.parseKg("-5"))
+        assertNull(Format.parseKg("-0,5"))
+        assertNull(Format.parseKg("10 kg"))
+        assertNull(Format.parseKg(" 5"))
+    }
+
+    @Test
+    fun `typed weight has at most two decimals and three integer digits`() {
+        assertEquals(Format.MAX_KG, Format.parseKg("999,99")!!, 0.0)
+        assertNull(Format.parseKg("1,255"))
+        assertNull(Format.parseKg("1000"))
+    }
+
+    @Test
+    fun `input filter lets unfinished weights through and stops the rest`() {
+        listOf("", "1", "10", "102", "102,", "102.", "102,5", "1,25", ",", ".5").forEach {
+            assertTrue("\"$it\" should pass", Format.isKgInput(it))
+        }
+        listOf("1000", "1,255", "1.2.3", "-", "-1", "abc", "1,a", "1 ").forEach {
+            assertFalse("\"$it\" should not pass", Format.isKgInput(it))
+        }
     }
 }

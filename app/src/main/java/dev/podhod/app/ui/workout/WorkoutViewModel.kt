@@ -50,7 +50,6 @@ data class WorkoutState(
     /** The session was already finished when opened (edited from the calendar). */
     val finished: Boolean = false,
     val exercises: List<ExerciseUi> = emptyList(),
-    val kgStep: Double = 2.5,
     val toast: WorkoutToast? = null,
 ) {
     val doneCount: Int get() = exercises.sumOf { it.done }
@@ -85,9 +84,6 @@ class WorkoutViewModel(
     private var closed = false
 
     init {
-        viewModelScope.launch {
-            repository.settings().collect { settings -> mutableState.update { it.copy(kgStep = settings.weightStepKg) } }
-        }
         viewModelScope.launch { load() }
     }
 
@@ -120,9 +116,11 @@ class WorkoutViewModel(
 
     fun toggleSet(exercise: Int, set: Int) = editSet(exercise, set) { it.copy(done = !it.done) }
 
-    fun changeKg(exercise: Int, set: Int, direction: Int) {
-        val step = mutableState.value.kgStep
-        editSet(exercise, set) { it.copy(kg = roundKg((it.kg + direction * step).coerceAtLeast(0.0))) }
+    /** Sets the weight typed for a set, kept within 0..[Format.MAX_KG]; the same weight again changes nothing. */
+    fun setKg(exercise: Int, set: Int, kg: Double) {
+        val value = roundKg(kg.coerceIn(0.0, Format.MAX_KG))
+        if (mutableState.value.exercises.getOrNull(exercise)?.sets?.getOrNull(set)?.kg == value) return
+        editSet(exercise, set) { it.copy(kg = value) }
     }
 
     fun changeReps(exercise: Int, set: Int, delta: Int) =
@@ -132,6 +130,20 @@ class WorkoutViewModel(
     fun addSet(exercise: Int) = editExercise(exercise) { ex ->
         val last = ex.sets.lastOrNull()
         ex.copy(sets = ex.sets + SetEntry(kg = last?.kg ?: 0.0, reps = last?.reps ?: DEFAULT_REPS))
+    }
+
+    /** Removes set [set]; the sets after it move up. With one set left, removes the exercise from this session. */
+    fun removeSet(exercise: Int, set: Int) {
+        val sets = mutableState.value.exercises.getOrNull(exercise)?.sets ?: return
+        if (set !in sets.indices) return
+        edit(exercise) { list ->
+            val ex = list[exercise]
+            if (ex.sets.size > 1) {
+                list.toMutableList().also { it[exercise] = ex.copy(sets = ex.sets.toMutableList().apply { removeAt(set) }) }
+            } else {
+                list.toMutableList().also { it.removeAt(exercise) }
+            }
+        }
     }
 
     /** Removes the last set; with one set left, removes the exercise from this session. */
@@ -253,6 +265,7 @@ class WorkoutViewModel(
         /** "100×5 · 100×5 · 100×5". */
         fun describe(entry: Entry): String = entry.sets.joinToString(" · ") { "${Format.kg(it.kg)}×${it.reps}" }
 
-        private fun roundKg(kg: Double): Double = (kg * 1000).roundToLong() / 1000.0
+        /** To hundredths, the precision a weight can be typed with. */
+        private fun roundKg(kg: Double): Double = (kg * 100).roundToLong() / 100.0
     }
 }

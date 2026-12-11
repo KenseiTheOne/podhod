@@ -24,11 +24,10 @@
     <string name="set_column_set">Подх.</string>
     <string name="set_column_kg">Вес, кг</string>
     <string name="set_column_reps">Повторы</string>
-    <string name="set_kg_step_default">2,5 кг</string>
-    <string name="set_kg_minus">Минус %1$s</string>
-    <string name="set_kg_plus">Плюс %1$s</string>
+    <string name="set_kg_field_description">Вес, кг, подход %1$d</string>
     <string name="set_reps_minus">Минус повтор</string>
     <string name="set_reps_plus">Плюс повтор</string>
+    <string name="set_delete_description">Удалить подход %1$d</string>
 
     <!-- Sign-in -->
     <string name="signin_title">ПОДХОД</string>

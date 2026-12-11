@@ -29,10 +29,11 @@ fun WorkoutRoute(sessionId: String, nav: Nav) {
         WorkoutCallbacks(
             onBack = nav::back,
             onToggleSet = vm::toggleSet,
-            onKg = vm::changeKg,
+            onKg = vm::setKg,
             onReps = vm::changeReps,
             onAddSet = vm::addSet,
             onRemoveLast = vm::removeLast,
+            onRemoveSet = vm::removeSet,
             onAddExercise = {
                 vm.dismissToast()
                 nav.pickExercise()

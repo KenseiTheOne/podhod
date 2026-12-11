@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -42,8 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.podhod.app.R
-import dev.podhod.app.domain.Format
-import dev.podhod.app.ui.system.Exo2
+import dev.podhod.app.ui.update.UpdatesPanel
+import dev.podhod.app.update.UpdateState
 import dev.podhod.app.ui.system.PanelRadius
 import dev.podhod.app.ui.system.SystemConfirmDialog
 import dev.podhod.app.ui.system.SystemIcons
@@ -59,22 +57,25 @@ import dev.podhod.app.ui.system.systemPanel
 
 class SettingsActions(
     val onTheme: (ThemeMode) -> Unit = {},
-    val onWeightStep: (Double) -> Unit = {},
     val onExport: () -> Unit = {},
     val onSignOut: () -> Unit = {},
     val onConfirmSignOut: () -> Unit = {},
     val onDismissSignOut: () -> Unit = {},
+    val onCheckUpdates: () -> Unit = {},
+    val onUpdate: () -> Unit = {},
 )
 
 private val Shape = RoundedCornerShape(PanelRadius)
 
-/** "НАСТРОЙКИ": profile and sync, theme, weight step, export, sign-out and the version. */
+/** "НАСТРОЙКИ": profile and sync, theme, export, updates, sign-out and the version. */
 @Composable
 fun SettingsScreen(
     state: SettingsState,
     versionName: String,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
+    /** The app updater; `null` leaves its panel out. */
+    updates: UpdateState? = null,
 ) {
     val c = SystemTheme.colors
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -97,8 +98,8 @@ fun SettingsScreen(
                 )
                 ProfilePanel(state)
                 ThemeSection(state.theme, actions.onTheme)
-                WeightStepSection(state.weightStepKg, actions.onWeightStep)
                 ExportPanel(state.export, actions.onExport)
+                if (updates != null) UpdatesPanel(updates, actions.onCheckUpdates, actions.onUpdate)
             }
             Row(
                 Modifier
@@ -208,36 +209,6 @@ private fun ThemeSection(theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
             selectedIndex = modes.indexOf(theme),
             onSelect = { onTheme(modes[it]) },
         )
-    }
-}
-
-@Composable
-private fun WeightStepSection(stepKg: Double, onWeightStep: (Double) -> Unit) {
-    val c = SystemTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SystemLabel(stringResource(R.string.settings_weight_step))
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsViewModel.WEIGHT_STEPS.forEach { step ->
-                val on = step == stepKg
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .systemGlow(if (on) c.checkGlow else null)
-                        .clip(Shape)
-                        .background(if (on) c.soft else c.field)
-                        .border(1.dp, if (on) c.accent else c.fieldBorder, Shape)
-                        .selectable(selected = on, role = Role.RadioButton, onClick = { onWeightStep(step) }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_weight_step_value, Format.kg(step)),
-                        style = SystemTheme.type.number.copy(fontFamily = Exo2, fontSize = 16.sp),
-                        color = if (on) c.accentText else c.text,
-                    )
-                }
-            }
-        }
     }
 }
 

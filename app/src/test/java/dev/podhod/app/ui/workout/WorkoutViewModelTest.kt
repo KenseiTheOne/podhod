@@ -3,6 +3,7 @@ package dev.podhod.app.ui.workout
 import androidx.lifecycle.ViewModelStore
 import dev.podhod.app.data.InMemoryWorkoutRepository
 import dev.podhod.app.data.WorkoutRepository
+import dev.podhod.app.domain.Format
 import dev.podhod.app.domain.Session
 import dev.podhod.app.domain.SessionStatus
 import dev.podhod.app.domain.SetEntry
@@ -81,21 +82,20 @@ class WorkoutViewModelTest {
     }
 
     @Test
-    fun `toggle and steppers edit sets with the weight step and floors at zero`() = runTest {
+    fun `toggle, typed weight and reps stepper edit sets, reps floor at zero`() = runTest {
         val (vm, _) = open()
 
         vm.toggleSet(0, 1)
-        vm.changeKg(0, 0, 1)
+        vm.setKg(0, 0, 102.5)
         vm.changeReps(0, 0, 1)
-        vm.changeKg(1, 0, -1) // pull-ups start at 5 kg
+        vm.setKg(1, 0, 1.25) // pull-ups start at 5 kg
 
         val sets = vm.state.value.exercises
         assertTrue(sets[0].sets[1].done)
         assertEquals(SetEntry(102.5, 6), sets[0].sets[0])
-        assertEquals(2.5, sets[1].sets[0].kg, 0.0)
+        assertEquals(1.25, sets[1].sets[0].kg, 0.0)
 
-        vm.changeKg(1, 0, -1)
-        vm.changeKg(1, 0, -1)
+        vm.setKg(1, 0, 0.0)
         assertEquals(0.0, vm.state.value.exercises[1].sets[0].kg, 0.0)
         repeat(10) { vm.changeReps(1, 0, -1) }
         assertEquals(0, vm.state.value.exercises[1].sets[0].reps)
@@ -104,13 +104,36 @@ class WorkoutViewModelTest {
     }
 
     @Test
-    fun `weight step comes from settings`() = runTest {
+    fun `typed weight is kept within 0 and the maximum and rounded to hundredths`() = runTest {
         val (vm, _) = open()
-        repo.setWeightStep(5.0)
 
-        vm.changeKg(0, 0, 1)
+        vm.setKg(0, 0, -5.0)
+        assertEquals(0.0, vm.state.value.exercises[0].sets[0].kg, 0.0)
+        vm.setKg(0, 0, 5_000.0)
+        assertEquals(Format.MAX_KG, vm.state.value.exercises[0].sets[0].kg, 0.0)
+        vm.setKg(0, 0, 0.1 + 0.2)
+        assertEquals(0.3, vm.state.value.exercises[0].sets[0].kg, 0.0)
+    }
 
-        assertEquals(105.0, vm.state.value.exercises[0].sets[0].kg, 0.0)
+    @Test
+    fun `setting the same weight again schedules no write`() = runTest {
+        val (vm, _) = open()
+
+        vm.setKg(0, 0, 100.0) // deadlift is already 100 kg
+        advanceTimeBy(10_000)
+
+        assertEquals(0, repo.writes)
+    }
+
+    @Test
+    fun `weight of a set that is not there is ignored`() = runTest {
+        val (vm, _) = open()
+        val before = vm.state.value.exercises
+
+        vm.setKg(0, 9, 50.0)
+        vm.setKg(9, 0, 50.0)
+
+        assertEquals(before, vm.state.value.exercises)
     }
 
     @Test
@@ -128,6 +151,60 @@ class WorkoutViewModelTest {
         vm.removeLast(0)
         assertEquals(3, vm.state.value.exercises.size)
         assertEquals("Подтягивания", vm.state.value.exercises[0].name)
+    }
+
+    @Test
+    fun `removing a middle set moves the later sets up and is saved`() = runTest {
+        val (vm, id) = open()
+        vm.setKg(0, 2, 90.0)
+
+        vm.removeSet(0, 1)
+
+        assertEquals(listOf(SetEntry(100.0, 5), SetEntry(90.0, 4)), vm.state.value.exercises[0].sets)
+        advanceTimeBy(WorkoutViewModel.SAVE_DEBOUNCE_MS + 1)
+        assertEquals(listOf(SetEntry(100.0, 5), SetEntry(90.0, 4)), stored(id).entries[0].sets)
+    }
+
+    @Test
+    fun `removing a marked set takes it out of the done count`() = runTest {
+        val (vm, _) = open()
+        vm.toggleSet(0, 0)
+        vm.toggleSet(0, 1)
+        assertEquals(2, vm.state.value.doneCount)
+
+        vm.removeSet(0, 0)
+
+        assertEquals(1, vm.state.value.doneCount)
+        assertEquals(11, vm.state.value.totalCount)
+        assertEquals(listOf(SetEntry(100.0, 5, done = true), SetEntry(100.0, 4)), vm.state.value.exercises[0].sets)
+    }
+
+    @Test
+    fun `removing the only set of an exercise removes the exercise`() = runTest {
+        val (vm, id) = open()
+        vm.removeSet(0, 2)
+        vm.removeSet(0, 1)
+        assertEquals(1, vm.state.value.exercises[0].sets.size)
+
+        vm.removeSet(0, 0)
+
+        assertEquals(3, vm.state.value.exercises.size)
+        assertEquals("Подтягивания", vm.state.value.exercises[0].name)
+        advanceTimeBy(WorkoutViewModel.SAVE_DEBOUNCE_MS + 1)
+        assertEquals(3, stored(id).entries.size)
+    }
+
+    @Test
+    fun `removing a set that is not there changes nothing`() = runTest {
+        val (vm, _) = open()
+        val before = vm.state.value.exercises
+
+        vm.removeSet(0, 3)
+        vm.removeSet(9, 0)
+        advanceTimeBy(10_000)
+
+        assertEquals(before, vm.state.value.exercises)
+        assertEquals(0, repo.writes)
     }
 
     @Test
@@ -150,7 +227,8 @@ class WorkoutViewModelTest {
         val (vm, id) = open()
 
         vm.toggleSet(0, 0)
-        vm.changeKg(0, 0, 1)
+        vm.setKg(0, 0, 102.0)
+        vm.setKg(0, 0, 102.5) // typed "102,5" one character at a time
         vm.changeReps(0, 1, 1)
         advanceTimeBy(WorkoutViewModel.SAVE_DEBOUNCE_MS - 1)
         assertEquals(0, repo.writes)
@@ -208,7 +286,7 @@ class WorkoutViewModelTest {
         vm.toggleSet(0, 2)
         vm.toggleSet(0, 2)
         assertEquals(WorkoutToast("Становая тяга", 3), vm.state.value.toast)
-        vm.changeKg(1, 0, 1)
+        vm.setKg(1, 0, 7.5)
         assertNull(vm.state.value.toast)
     }
 

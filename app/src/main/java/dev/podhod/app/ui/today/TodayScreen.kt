@@ -43,6 +43,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.podhod.app.R
+import dev.podhod.app.ui.update.UpdateNotice
+import dev.podhod.app.update.UpdateState
 import dev.podhod.app.ui.system.GlowButton
 import dev.podhod.app.ui.system.PanelRadius
 import dev.podhod.app.ui.system.SyncPill
@@ -64,6 +66,8 @@ data class TodayCallbacks(
     val onStart: () -> Unit = {},
     val onContinue: (String) -> Unit = {},
     val onOpenPrograms: () -> Unit = {},
+    val onUpdate: () -> Unit = {},
+    val onDismissUpdate: () -> Unit = {},
 )
 
 private val ControlShape = RoundedCornerShape(PanelRadius)
@@ -72,7 +76,13 @@ private val ControlShape = RoundedCornerShape(PanelRadius)
 private val ScrollingTileWidth = 108.dp
 
 @Composable
-fun TodayScreen(state: TodayState, callbacks: TodayCallbacks, modifier: Modifier = Modifier) {
+fun TodayScreen(
+    state: TodayState,
+    callbacks: TodayCallbacks,
+    modifier: Modifier = Modifier,
+    /** The app updater; its notice shows on top when a newer release is out and not hidden. */
+    update: UpdateState? = null,
+) {
     var pickingDate by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
@@ -82,6 +92,7 @@ fun TodayScreen(state: TodayState, callbacks: TodayCallbacks, modifier: Modifier
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Header(state)
+        if (update != null && update.showNotice) UpdateNotice(update, callbacks.onUpdate, callbacks.onDismissUpdate)
         state.programName?.let { ProgramLine(it) }
         when (val content = state.content) {
             TodayContent.Loading -> Unit

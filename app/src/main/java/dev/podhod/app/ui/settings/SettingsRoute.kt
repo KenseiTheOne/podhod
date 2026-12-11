@@ -10,7 +10,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.podhod.app.BuildConfig
 import dev.podhod.app.data.Exporter
 import dev.podhod.app.ui.Nav
+import dev.podhod.app.ui.common.appContainer
 import dev.podhod.app.ui.common.appViewModel
+import dev.podhod.app.ui.update.rememberUpdateAction
 import dev.podhod.app.ui.system.ThemeMode
 import java.time.LocalDate
 import kotlinx.coroutines.flow.map
@@ -28,20 +30,24 @@ fun SettingsRoute(nav: Nav) {
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val updates = appContainer().updateManager
+    val update by updates.state.collectAsStateWithLifecycle()
+    val onUpdate = rememberUpdateAction(updates)
     val resolver = LocalContext.current.contentResolver
     val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(Exporter.MIME_TYPE)) { uri ->
         // "wt" truncates when the user picks an existing file to overwrite.
         if (uri != null) vm.export { resolver.openOutputStream(uri, "wt") }
     }
-    val actions = remember(vm, saveFile) {
+    val actions = remember(vm, saveFile, updates, onUpdate) {
         SettingsActions(
             onTheme = vm::setTheme,
-            onWeightStep = vm::setWeightStep,
             onExport = { saveFile.launch(Exporter.defaultFileName(LocalDate.now())) },
             onSignOut = vm::requestSignOut,
             onConfirmSignOut = vm::signOut,
             onDismissSignOut = vm::dismissSignOut,
+            onCheckUpdates = updates::check,
+            onUpdate = onUpdate,
         )
     }
-    SettingsScreen(state, BuildConfig.VERSION_NAME, actions)
+    SettingsScreen(state, BuildConfig.VERSION_NAME, actions, updates = update)
 }

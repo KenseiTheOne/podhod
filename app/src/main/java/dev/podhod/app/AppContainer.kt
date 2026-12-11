@@ -11,6 +11,9 @@ import dev.podhod.app.data.FirestoreWorkoutRepository
 import dev.podhod.app.data.InMemoryWorkoutRepository
 import dev.podhod.app.data.SettingsStore
 import dev.podhod.app.data.WorkoutRepository
+import dev.podhod.app.update.AndroidUpdatePlatform
+import dev.podhod.app.update.GitHubReleaseSource
+import dev.podhod.app.update.UpdateManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +57,23 @@ class AppContainer(context: Context) {
             FirestoreWorkoutRepository(firestoreProvider, MappedStateFlow(authRepository.currentUser) { it?.uid })
         }
 
+    val updatePlatform: AndroidUpdatePlatform = AndroidUpdatePlatform(context)
+
+    /** Self-update from GitHub Releases; off in debug builds, whose signature differs from the release one. */
+    val updateManager: UpdateManager = UpdateManager(
+        enabled = !BuildConfig.DEBUG,
+        currentVersion = BuildConfig.VERSION_NAME,
+        currentCode = BuildConfig.VERSION_CODE,
+        latestRelease = GitHubReleaseSource(userAgent = "Podhod/${BuildConfig.VERSION_NAME}")::latest,
+        prefs = settingsStore,
+        platform = updatePlatform,
+        scope = appScope,
+    )
+
     init {
+        // In the background; never delays the first screen.
+        updateManager.start()
+
         // Each time a user is signed in (at launch or after sign-in), make sure their directory got the base
         // exercises. In the background, off the UI; a sign-out cancels it.
         appScope.launch {

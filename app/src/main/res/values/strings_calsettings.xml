@@ -78,8 +78,6 @@
     <string name="settings_theme_system">Системная</string>
     <string name="settings_theme_dark">Тёмная</string>
     <string name="settings_theme_light">Светлая</string>
-    <string name="settings_weight_step">Шаг веса для ±</string>
-    <string name="settings_weight_step_value">%1$s кг</string>
     <string name="settings_export_title">Экспорт данных</string>
     <string name="settings_export_text">Вся история, программы и упражнения одним JSON-файлом.</string>
     <string name="settings_export_button">Сохранить файл</string>

@@ -45,7 +45,6 @@ class SettingsScreenshotTest {
             user = AppUser(uid = "u1", displayName = "Тестовый пользователь", email = "test@example.com"),
             pendingWrites = false,
             theme = mode,
-            weightStepKg = 2.5,
             export = ExportStatus.Idle,
         )
         paparazzi.snapshot {

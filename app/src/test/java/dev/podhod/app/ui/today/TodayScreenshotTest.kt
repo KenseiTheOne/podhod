@@ -9,6 +9,9 @@ import com.android.resources.Density
 import dev.podhod.app.ui.system.SystemTheme
 import dev.podhod.app.ui.system.ThemeMode
 import dev.podhod.app.ui.system.systemBackground
+import dev.podhod.app.update.AvailableUpdate
+import dev.podhod.app.update.UpdateState
+import dev.podhod.app.update.UpdateStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.Rule
@@ -78,8 +81,30 @@ class TodayScreenshotTest {
         totalSets = 12,
     )
 
+    private val update = UpdateState(
+        enabled = true,
+        currentVersion = "0.1.0",
+        available = AvailableUpdate(
+            versionName = "0.2.0",
+            versionCode = 57,
+            downloadUrl = "https://example.com/podhod-0.2.0-57.apk",
+            size = 7_340_032,
+            notes = "• Ручной ввод веса с клавиатуры\n• Удаление лишнего подхода\n• Обновление приложения из GitHub",
+        ),
+    )
+
     @Test
     fun todayDark() = snapshot(ThemeMode.Dark, suggested)
+
+    @Test
+    fun todayUpdateDark() = snapshot(ThemeMode.Dark, suggested, update = update)
+
+    @Test
+    fun todayUpdateLight() = snapshot(ThemeMode.Light, suggested, update = update)
+
+    @Test
+    fun todayUpdateDownloadingDark() =
+        snapshot(ThemeMode.Dark, suggested, update = update.copy(status = UpdateStatus.Downloading(42)))
 
     @Test
     fun todayLight() = snapshot(ThemeMode.Light, suggested)
@@ -93,13 +118,19 @@ class TodayScreenshotTest {
     @Test
     fun todayNoProgramDark() = snapshot(ThemeMode.Dark, TodayContent.NoProgram(), programName = null)
 
-    private fun snapshot(mode: ThemeMode, content: TodayContent, programName: String? = "Сплит A/B/C") {
+    private fun snapshot(
+        mode: ThemeMode,
+        content: TodayContent,
+        programName: String? = "Сплит A/B/C",
+        update: UpdateState? = null,
+    ) {
         paparazzi.snapshot {
             SystemTheme(mode) {
                 Box(Modifier.fillMaxSize().systemBackground()) {
                     TodayScreen(
                         state = TodayState(today = today, programName = programName, content = content),
                         callbacks = TodayCallbacks(),
+                        update = update,
                     )
                 }
             }

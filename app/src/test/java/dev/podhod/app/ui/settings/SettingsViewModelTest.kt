@@ -10,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -60,12 +59,11 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `state shows the user, sync, theme and weight step`() = runTest {
+    fun `state shows the user, sync and theme`() = runTest {
         val state = viewModel().state.value
         assertEquals("Тестовый пользователь", state.user?.displayName)
         assertFalse(state.pendingWrites)
         assertEquals(ThemeMode.Dark, state.theme)
-        assertEquals(2.5, state.weightStepKg, 0.0)
     }
 
     @Test
@@ -76,14 +74,6 @@ class SettingsViewModelTest {
         assertEquals(ThemeMode.Light, vm.state.value.theme)
         vm.setTheme(ThemeMode.System)
         assertEquals(ThemeMode.System, vm.state.value.theme)
-    }
-
-    @Test
-    fun `weight step is written to the synced settings`() = runTest {
-        val vm = viewModel()
-        vm.setWeightStep(5.0)
-        assertEquals(5.0, repo.settings().first().weightStepKg, 0.0)
-        assertEquals(5.0, vm.state.value.weightStepKg, 0.0)
     }
 
     @Test

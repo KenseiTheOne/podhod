@@ -78,7 +78,11 @@
     <string name="workout_cancel_text">Тренировка и все её подходы будут удалены. Очередь останется прежней.</string>
     <string name="workout_cancel_confirm">Удалить</string>
     <string name="workout_cancel_dismiss">Оставить</string>
-    <string name="workout_kg_step">%1$s кг</string>
+    <string name="workout_delete_set_title">Подтверждение</string>
+    <string name="workout_delete_set_question">Удалить подход %1$d упражнения «%2$s»?</string>
+    <string name="workout_delete_set_last">Это последний подход — упражнение уберётся из тренировки.</string>
+    <string name="workout_delete_set_confirm">Удалить</string>
+    <string name="workout_delete_set_dismiss">Отмена</string>
     <string name="workout_missing_title">[ Уведомление ]</string>
     <string name="workout_missing">Тренировка не найдена. Возможно, её удалили на другом устройстве.</string>
 </resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Update notice on the "Today" screen -->
+    <string name="update_notice_title">[ Система ]</string>
+    <string name="update_notice_text">Доступна версия %1$s</string>
+    <string name="update_notice_install">Обновить</string>
+    <string name="update_notice_hide">Скрыть</string>
+    <string name="update_notice_progress">Качаю %1$d%%</string>
+    <string name="update_notice_installing">Установка…</string>
+
+    <!-- Updates section in Settings -->
+    <string name="update_section_title">Обновления</string>
+    <string name="update_current">Установлена версия %1$s</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_install">Обновить до %1$s</string>
+    <string name="update_status_checking">Проверяю…</string>
+    <string name="update_status_up_to_date">Это последняя версия.</string>
+    <string name="update_status_available">Доступна версия %1$s</string>
+    <string name="update_status_downloading">Качаю обновление: %1$d%%</string>
+    <string name="update_status_installing">Подтверди установку в системном окне.</string>
+    <string name="update_status_debug">Обновления только в release-сборке.</string>
+
+    <!-- Errors -->
+    <string name="update_error_network">Нет связи с GitHub. Проверь сеть и попробуй ещё раз.</string>
+    <string name="update_error_incomplete">Файл скачался не полностью. Попробуй ещё раз.</string>
+    <string name="update_error_signature">Подпись обновления не совпадает с установленной версией. Установка отменена.</string>
+    <string name="update_error_wrong_package">Скачанный файл — не то обновление. Установка отменена.</string>
+    <string name="update_error_storage">Не хватает места, чтобы скачать обновление.</string>
+    <string name="update_error_permission">Без разрешения на установку обновиться не получится.</string>
+    <string name="update_error_install">Установка не удалась. Попробуй ещё раз.</string>
+
+    <!-- Install permission -->
+    <string name="update_permission_title">Разрешение</string>
+    <string name="update_permission_text">Чтобы поставить обновление, Android должен разрешить Подходу устанавливать приложения. Открою настройки: включи «Разрешить из этого источника» и вернись назад.</string>
+    <string name="update_permission_open">Открыть</string>
+</resources>
