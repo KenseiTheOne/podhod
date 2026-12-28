@@ -30,7 +30,11 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.podhod.app.domain.Format
 import dev.podhod.app.ui.system.GlowButton
+import dev.podhod.app.ui.system.ReorderHandle
+import dev.podhod.app.ui.system.SetColumnGap
+import dev.podhod.app.ui.system.SetHandleColumn
 import dev.podhod.app.ui.system.SetRow
 import dev.podhod.app.ui.system.SetTableHeader
 import dev.podhod.app.ui.system.SyncPill
@@ -190,37 +194,31 @@ private fun ExerciseWindow() {
             .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Row(horizontalArrangement = Arrangement.spacedBy(SetColumnGap), verticalAlignment = Alignment.CenterVertically) {
+            ReorderHandle(null, "exercise", "Переставить", width = SetHandleColumn)
             Column(Modifier.weight(1f)) {
                 Text("Становая тяга", style = t.title, color = c.text)
                 Text("Прошлый раз: 100×5 · 100×5 · 100×5", Modifier.padding(top = 3.dp), style = t.caption, color = c.muted)
             }
-            Text("[$doneCount/${sets.size}]", style = t.counter.glowing(complete), color = c.accentText)
+            Text("[$doneCount/${sets.size}]", Modifier.padding(start = 4.dp), style = t.counter.glowing(complete), color = c.accentText)
         }
-        SetTableHeader()
+        SetTableHeader(withHandle = true)
         sets.forEachIndexed { i, s ->
             SetRow(
                 number = i + 1,
                 kg = s.kg,
-                reps = s.reps.toString(),
+                reps = s.reps,
                 done = s.done,
                 onToggle = { sets[i] = s.copy(done = !s.done) },
                 onKgChange = { sets[i] = sets[i].copy(kg = it) },
+                onRepsChange = { sets[i] = sets[i].copy(reps = it) },
                 onRepsMinus = { sets[i] = s.copy(reps = (s.reps - 1).coerceAtLeast(0)) },
-                onRepsPlus = { sets[i] = s.copy(reps = s.reps + 1) },
+                onRepsPlus = { sets[i] = s.copy(reps = (s.reps + 1).coerceAtMost(Format.MAX_REPS)) },
                 onDelete = { if (sets.size > 1) sets.removeAt(i) },
+                handle = { ReorderHandle(null, i, "Переставить", width = SetHandleColumn) },
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SystemTextButton("+ Подход", onClick = { sets.add(sets.last().copy(done = false)) }, modifier = Modifier.weight(1f))
-            SystemTextButton(
-                "− Убрать последний",
-                onClick = { if (sets.size > 1) sets.removeAt(sets.lastIndex) },
-                modifier = Modifier.weight(1f),
-                color = c.muted,
-                capsStyle = false,
-            )
-        }
+        SystemTextButton("+ Подход", onClick = { sets.add(sets.last().copy(done = false)) }, modifier = Modifier.fillMaxWidth())
     }
 }
 

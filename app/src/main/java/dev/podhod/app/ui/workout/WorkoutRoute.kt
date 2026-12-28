@@ -26,23 +26,25 @@ fun WorkoutRoute(sessionId: String, nav: Nav) {
     }
 
     val callbacks = remember(vm, nav) {
+        // Out of the screen once finished: back where a session opened already finished came from, else to the calendar.
+        val leave = { if (vm.state.value.finished) nav.back() else nav.openTab(SystemTab.Calendar) }
         WorkoutCallbacks(
             onBack = nav::back,
             onToggleSet = vm::toggleSet,
             onKg = vm::setKg,
             onReps = vm::changeReps,
+            onSetReps = vm::setReps,
             onAddSet = vm::addSet,
-            onRemoveLast = vm::removeLast,
             onRemoveSet = vm::removeSet,
+            onMoveExercise = vm::moveExercise,
+            onMoveSet = vm::moveSet,
             onAddExercise = {
                 vm.dismissToast()
                 nav.pickExercise()
             },
-            onFinish = {
-                vm.finish {
-                    if (vm.state.value.finished) nav.back() else nav.openTab(SystemTab.Calendar)
-                }
-            },
+            onFinish = { vm.finish(leave) },
+            onComplete = vm::complete,
+            onSuccessClosed = leave,
             onCancel = { vm.cancel(nav::back) },
         )
     }

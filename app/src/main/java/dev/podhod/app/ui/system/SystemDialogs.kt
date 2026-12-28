@@ -72,6 +72,8 @@ fun ConfirmPanel(
         modifier = modifier
             .widthIn(max = 420.dp)
             .fillMaxWidth()
+            // Opaque base: the panel's own fill is translucent, and the screen must not show through a dialog.
+            .background(SystemTheme.colors.background, RoundedCornerShape(PanelRadius))
             .systemPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -108,5 +110,41 @@ fun RowScope.PanelButton(text: String, onClick: () -> Unit, color: Color, filled
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = SystemTheme.type.bodyStrong, color = color, textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * A one-button notice in a "System" window over a dimmed screen ("Задание выполнено"). Back and a tap outside close it
+ * the same way as the button: [onDismiss].
+ */
+@Composable
+fun SystemNoticeDialog(title: String, text: String, buttonLabel: String, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        NoticePanel(title, text, buttonLabel, onDismiss, Modifier.padding(horizontal = 24.dp))
+    }
+}
+
+/** The window of [SystemNoticeDialog]; separate so screenshot tests can draw it in place. */
+@Composable
+fun NoticePanel(title: String, text: String, buttonLabel: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .widthIn(max = 420.dp)
+            .fillMaxWidth()
+            // Opaque base: the panel's own fill is translucent, and the screen must not show through a dialog.
+            .background(SystemTheme.colors.background, RoundedCornerShape(PanelRadius))
+            .systemPanel()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SystemAlertHeader(title)
+        Text(
+            text = text,
+            modifier = Modifier.fillMaxWidth(),
+            style = SystemTheme.type.body,
+            color = SystemTheme.colors.text,
+            textAlign = TextAlign.Center,
+        )
+        GlowButton(buttonLabel, onClick = onDismiss)
     }
 }

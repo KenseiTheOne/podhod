@@ -9,10 +9,13 @@
     <string name="calendar_today">Сегодня</string>
     <string name="calendar_today_description">Вернуться к текущему месяцу</string>
     <string name="calendar_session_done">Задание выполнено</string>
+    <string name="calendar_session_partial">Выполнено частично</string>
     <string name="calendar_session_in_progress">Задание в процессе</string>
     <string name="calendar_day_title">%1$s, %2$d %3$s</string>
     <string name="calendar_day_empty">Заданий в этот день не было.</string>
     <string name="calendar_day_with_sessions">%1$d %2$s, тренировка %3$s</string>
+    <!-- Read aloud after the workout letter: "2 декабря, тренировка A частично" -->
+    <string name="calendar_letter_partial">частично</string>
     <string name="calendar_day_without_sessions">%1$d %2$s, без тренировки</string>
     <string name="calendar_edit">Изменить</string>
     <string name="calendar_delete">Удалить</string>

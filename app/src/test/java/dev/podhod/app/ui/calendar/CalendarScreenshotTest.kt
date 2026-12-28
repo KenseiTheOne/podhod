@@ -14,6 +14,7 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import dev.podhod.app.data.InMemoryWorkoutRepository
+import dev.podhod.app.domain.Session
 import dev.podhod.app.ui.system.ConfirmPanel
 import dev.podhod.app.ui.system.SystemBottomBar
 import dev.podhod.app.ui.system.SystemTab
@@ -55,12 +56,25 @@ class CalendarScreenshotTest {
     private val zone = ZoneId.of("Europe/Moscow")
     private val today = LocalDate.of(2026, 12, 4)
 
-    private fun seedState(month: YearMonth = YearMonth.from(today)): CalendarState = runBlocking {
+    private fun seedState(month: YearMonth = YearMonth.from(today), partial: Boolean = false): CalendarState = runBlocking {
         val clock = Clock.fixed(today.atTime(12, 0).atZone(zone).toInstant(), zone)
         val repo = InMemoryWorkoutRepository.seeded(clock)
         val sessions = listOf(month.minusMonths(1), month, month.plusMonths(1)).flatMap { repo.sessionsInMonth(it).first() }
-        CalendarState.build(month, today, sessions, selected = null)
+        val latest = sessions.maxBy { it.date }.id
+        val shown = if (partial) sessions.map { if (it.id == latest) it.withUndoneSets() else it } else sessions
+        CalendarState.build(month, today, shown, selected = null)
     }
+
+    /** The last set of the first exercise and the whole second exercise are left undone. */
+    private fun Session.withUndoneSets(): Session = copy(
+        entries = entries.mapIndexed { e, entry ->
+            entry.copy(
+                sets = entry.sets.mapIndexed { i, set ->
+                    if (e == 1 || (e == 0 && i == entry.sets.lastIndex)) set.copy(done = false) else set
+                },
+            )
+        },
+    )
 
     @Test
     fun calendarDark() = snapshot(ThemeMode.Dark)
@@ -71,6 +85,13 @@ class CalendarScreenshotTest {
     /** A past month shows the "Сегодня" button next to the title. */
     @Test
     fun calendarPastMonthDark() = snapshot(ThemeMode.Dark, month = YearMonth.from(today).minusMonths(1))
+
+    /** A session finished with undone sets is amber in the grid and in the day panel. */
+    @Test
+    fun calendarPartialDark() = snapshot(ThemeMode.Dark, partial = true)
+
+    @Test
+    fun calendarPartialLight() = snapshot(ThemeMode.Light, partial = true)
 
     @Test
     fun calendarDeleteDark() = snapshot(ThemeMode.Dark, deleteDialog = true)
@@ -85,8 +106,9 @@ class CalendarScreenshotTest {
         month: YearMonth = YearMonth.from(today),
         fontScale: Float = 1f,
         bottomBar: Boolean = true,
+        partial: Boolean = false,
     ) {
-        val state = seedState(month)
+        val state = seedState(month, partial)
         if (fontScale != 1f) paparazzi.unsafeUpdateConfig(deviceConfig = device.copy(fontScale = fontScale))
         paparazzi.snapshot {
             SystemTheme(mode) {

@@ -95,10 +95,10 @@ fun caps(text: String): String = text.uppercase()
 /**
  * Adds the theme's text glow (dark theme only). CSS blur is a Gaussian of sigma = blur / 2; Android's
  * shadow layer radius maps to sigma = radius * 0.57735 + 0.5, so the radius is converted accordingly.
+ * [glow] replaces the accent glow for text of another color.
  */
 @Composable
-fun TextStyle.glowing(enabled: Boolean = true): TextStyle {
-    val glow = LocalSystemColors.current.textGlow
+fun TextStyle.glowing(enabled: Boolean = true, glow: SystemShadow? = LocalSystemColors.current.textGlow): TextStyle {
     if (!enabled || glow == null) return this
     return copy(shadow = glow.toTextShadow(LocalDensity.current))
 }

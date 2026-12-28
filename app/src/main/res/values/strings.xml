@@ -28,6 +28,11 @@
     <string name="set_reps_minus">Минус повтор</string>
     <string name="set_reps_plus">Плюс повтор</string>
     <string name="set_delete_description">Удалить подход %1$d</string>
+    <string name="set_reorder_description">Переставить подход %1$d</string>
+
+    <!-- Drag to reorder: accessibility actions of the grip -->
+    <string name="reorder_move_up">Выше</string>
+    <string name="reorder_move_down">Ниже</string>
 
     <!-- Sign-in -->
     <string name="signin_title">ПОДХОД</string>

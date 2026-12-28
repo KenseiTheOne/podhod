@@ -3,7 +3,6 @@ package dev.podhod.app.ui.program
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,10 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,21 +32,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,6 +55,7 @@ import dev.podhod.app.ui.system.DashedButton
 import dev.podhod.app.ui.system.Exo2
 import dev.podhod.app.ui.system.FieldShape
 import dev.podhod.app.ui.system.GlowButton
+import dev.podhod.app.ui.system.ReorderHandle
 import dev.podhod.app.ui.system.Stepper
 import dev.podhod.app.ui.system.SystemBadge
 import dev.podhod.app.ui.system.SystemConfirmDialog
@@ -80,6 +66,8 @@ import dev.podhod.app.ui.system.SystemTheme
 import dev.podhod.app.ui.system.SystemTopBar
 import dev.podhod.app.ui.system.TouchTarget
 import dev.podhod.app.ui.system.caps
+import dev.podhod.app.ui.system.rememberReorderState
+import dev.podhod.app.ui.system.reorderItem
 import dev.podhod.app.ui.system.systemGlow
 import dev.podhod.app.ui.system.systemPanel
 
@@ -293,17 +281,6 @@ fun ProgramEditScreen(state: ProgramEditState, actions: ProgramEditActions, modi
 // ---------------------------------------------------------------------------------------------------------------------
 // Workouts with drag-to-reorder
 
-/**
- * Drag state of the workout list. While a drag is on, [order] holds the list order the screen shows, so swaps take
- * effect in the very next frame without waiting for the view model's state to come back.
- */
-private class ReorderState {
-    var order by mutableStateOf<List<String>?>(null)
-    var draggingId by mutableStateOf<String?>(null)
-    var offset by mutableFloatStateOf(0f)
-    val heights = mutableMapOf<String, Int>()
-}
-
 @Composable
 private fun WorkoutList(
     state: ProgramEditState,
@@ -311,95 +288,25 @@ private fun WorkoutList(
     onEditPlan: (workoutId: String, index: Int) -> Unit,
     onDelete: (workoutId: String) -> Unit,
 ) {
-    val reorder = remember { ReorderState() }
-    val spacing = with(LocalDensity.current) { 14.dp.toPx() }
-    val haptics = LocalHapticFeedback.current
-    val latestIds by rememberUpdatedState(state.workouts.map { it.id })
     val byId = state.workouts.associateBy { it.id }
+    val reorder = rememberReorderState(keys = state.workouts.map { it.id }, onMove = actions::moveWorkout, spacing = 14.dp)
     // Drop a drag order that no longer matches the workouts (one was added or removed meanwhile).
-    val order = reorder.order?.takeIf { it.toSet() == byId.keys } ?: state.workouts.map { it.id }
-
-    fun startDrag(id: String) {
-        reorder.order = latestIds
-        reorder.draggingId = id
-        reorder.offset = 0f
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-    }
-
-    fun drag(dy: Float) {
-        val id = reorder.draggingId ?: return
-        val ids = reorder.order ?: return
-        reorder.offset += dy
-        var index = ids.indexOf(id)
-        val list = ids.toMutableList()
-        // Swap with the neighbour once the dragged workout has passed half of it; repeat for fast drags.
-        // Only in the direction the finger moves: after a swap the offset flips sign, and checking both
-        // directions made it swap back and forth forever (an ANR on the device).
-        val movingDown = dy > 0
-        var guard = list.size
-        while (guard-- > 0) {
-            val down = movingDown && index < list.lastIndex && reorder.offset > 0 &&
-                reorder.offset > (reorder.heights[list[index + 1]] ?: Int.MAX_VALUE) / 2f
-            val up = !movingDown && index > 0 && reorder.offset < 0 &&
-                -reorder.offset > (reorder.heights[list[index - 1]] ?: Int.MAX_VALUE) / 2f
-            if (!down && !up) break
-            val target = if (down) index + 1 else index - 1
-            val passed = (reorder.heights[list[target]] ?: 0) + spacing
-            reorder.offset += if (down) -passed else passed
-            list.add(target, list.removeAt(index))
-            actions.moveWorkout(index, target)
-            index = target
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-        reorder.order = list
-    }
-
-    fun endDrag() {
-        reorder.draggingId = null
-        reorder.offset = 0f
-        reorder.order = null
-    }
+    val order = reorder.displayOrder(state.workouts.map { it.id })
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         order.forEachIndexed { index, id ->
             val workout = byId[id] ?: return@forEachIndexed
             key(id) {
-                val dragging = reorder.draggingId == id
                 WorkoutPanel(
                     workout = workout,
                     letter = letterFor(index),
                     expanded = state.expandedId == id,
                     renaming = state.renamingId == id,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < order.lastIndex,
                     actions = actions,
-                    onMoveBy = { delta ->
-                        val from = order.indexOf(id)
-                        actions.moveWorkout(from, (from + delta).coerceIn(0, order.lastIndex))
-                    },
                     onEditPlan = { onEditPlan(id, it) },
                     onDelete = { onDelete(id) },
-                    gripModifier = Modifier.pointerInput(id) {
-                        detectDragGestures(
-                            onDragStart = { startDrag(id) },
-                            onDragEnd = { endDrag() },
-                            onDragCancel = { endDrag() },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                drag(amount.y)
-                            },
-                        )
-                    },
-                    modifier = Modifier
-                        .onSizeChanged { reorder.heights[id] = it.height }
-                        .zIndex(if (dragging) 1f else 0f)
-                        .graphicsLayer {
-                            translationY = if (dragging) reorder.offset else 0f
-                            if (dragging) {
-                                scaleX = 1.02f
-                                scaleY = 1.02f
-                            }
-                        },
+                    handle = { ReorderHandle(reorder, id, stringResource(R.string.program_edit_reorder)) },
+                    modifier = Modifier.reorderItem(reorder, id),
                 )
             }
         }
@@ -417,13 +324,10 @@ private fun WorkoutPanel(
     letter: String,
     expanded: Boolean,
     renaming: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
     actions: ProgramEditActions,
-    onMoveBy: (Int) -> Unit,
     onEditPlan: (index: Int) -> Unit,
     onDelete: () -> Unit,
-    gripModifier: Modifier,
+    handle: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = SystemTheme.colors
@@ -439,24 +343,7 @@ private fun WorkoutPanel(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val reorderLabel = stringResource(R.string.program_edit_reorder)
-            val upLabel = stringResource(R.string.program_edit_move_up)
-            val downLabel = stringResource(R.string.program_edit_move_down)
-            Box(
-                modifier = Modifier
-                    .size(width = 36.dp, height = TouchTarget)
-                    .then(gripModifier)
-                    .semantics {
-                        contentDescription = reorderLabel
-                        customActions = buildList {
-                            if (canMoveUp) add(CustomAccessibilityAction(upLabel) { onMoveBy(-1); true })
-                            if (canMoveDown) add(CustomAccessibilityAction(downLabel) { onMoveBy(1); true })
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(GripIcon, contentDescription = null, modifier = Modifier.size(18.dp), tint = c.muted)
-            }
+            handle()
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -685,14 +572,3 @@ private fun PlanDialog(item: PlanItem, onChange: (sets: Int, reps: Int) -> Unit,
         GlowButton(stringResource(R.string.program_edit_plan_done), onDismiss, Modifier.padding(top = 4.dp))
     }
 }
-
-/** Six dots in two columns: the drag handle. */
-private val GripIcon: ImageVector = ImageVector.Builder("Grip", 24.dp, 24.dp, 24f, 24f).apply {
-    listOf(9f to 6f, 15f to 6f, 9f to 12f, 15f to 12f, 9f to 18f, 15f to 18f).forEach { (x, y) ->
-        addPath(
-            pathData = addPathNodes("M${x - 1.6f} ${y}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z"),
-            fill = SolidColor(Color.Black),
-        )
-    }
-}.build()
-

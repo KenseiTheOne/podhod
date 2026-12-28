@@ -27,8 +27,28 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** A session's letter in a day cell; an unfinished session's letter is drawn dim. */
-data class DayLetter(val letter: String, val done: Boolean)
+/** How far a session got, which decides its color in the calendar. */
+enum class SessionProgress {
+    /** Not finished yet: drawn dim. */
+    InProgress,
+
+    /** Finished with some sets left undone: drawn amber. */
+    Partial,
+
+    /** Finished with every set done. */
+    Complete;
+
+    companion object {
+        fun of(session: Session): SessionProgress = when {
+            session.status != SessionStatus.DONE -> InProgress
+            session.allSetsDone -> Complete
+            else -> Partial
+        }
+    }
+}
+
+/** A session's letter in a day cell. */
+data class DayLetter(val letter: String, val progress: SessionProgress)
 
 data class DayCell(
     val date: LocalDate,
@@ -52,14 +72,16 @@ data class ExerciseLine(
     val sets: String,
     val done: Int,
     val total: Int,
-)
+) {
+    val complete: Boolean get() = total > 0 && done == total
+}
 
 data class SessionCard(
     val id: String,
     val letter: String,
     val name: String,
     val date: LocalDate,
-    val done: Boolean,
+    val progress: SessionProgress,
     val exercises: List<ExerciseLine>,
 )
 
@@ -104,7 +126,7 @@ data class CalendarState(
                 canGoNext = month < YearMonth.from(today),
                 doneCount = sessions.count { YearMonth.from(it.date) == month && it.status == SessionStatus.DONE },
                 cells = gridDays(month).map { date ->
-                    val letters = byDay[date].orEmpty().map { DayLetter(it.workoutLetter, it.status == SessionStatus.DONE) }
+                    val letters = byDay[date].orEmpty().map { DayLetter(it.workoutLetter, SessionProgress.of(it)) }
                     DayCell(
                         date = date,
                         inMonth = YearMonth.from(date) == month,
@@ -133,7 +155,7 @@ data class CalendarState(
             letter = session.workoutLetter,
             name = session.workoutName,
             date = session.date,
-            done = session.status == SessionStatus.DONE,
+            progress = SessionProgress.of(session),
             exercises = session.entries.map { entry ->
                 val done = entry.sets.filter { it.done }
                 ExerciseLine(

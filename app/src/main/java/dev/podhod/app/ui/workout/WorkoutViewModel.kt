@@ -10,6 +10,7 @@ import dev.podhod.app.domain.Session
 import dev.podhod.app.domain.SessionStatus
 import dev.podhod.app.domain.SetEntry
 import dev.podhod.app.domain.WorkoutItem
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,14 @@ data class ExerciseUi(
     /** "100×5 · 100×5 · 100×5" from the latest finished session with this exercise; `null` the first time. */
     val last: String?,
     val sets: List<SetEntry>,
+    /**
+     * Session-local identity, the list key of the exercise's panel. Unlike the index or the exercise id (an exercise
+     * can be in a session twice), it stays with the exercise through moves and removals, so a weight being typed
+     * stays in its field.
+     */
+    val key: Long = newUiKey(),
+    /** The same identity for each set, in [sets] order. */
+    val setKeys: List<Long> = sets.map { newUiKey() },
 ) {
     val done: Int get() = sets.count { it.done }
     val total: Int get() = sets.size
@@ -51,10 +60,23 @@ data class WorkoutState(
     val finished: Boolean = false,
     val exercises: List<ExerciseUi> = emptyList(),
     val toast: WorkoutToast? = null,
+    /** The session was just finished with every set done and saved: the "well done" window is up. */
+    val success: Boolean = false,
 ) {
     val doneCount: Int get() = exercises.sumOf { it.done }
     val totalCount: Int get() = exercises.sumOf { it.total }
+
+    /** Every set of the session is done (and there is at least one). */
+    val allDone: Boolean get() = totalCount > 0 && doneCount == totalCount
 }
+
+private val uiKeys = AtomicLong()
+
+/** A key no other exercise or set of this process has. */
+internal fun newUiKey(): Long = uiKeys.incrementAndGet()
+
+/** [list] with the element at [from] taken out and put back at [to]. */
+private fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
 
 /**
  * Edits one session. Every change shows at once; the session document is written [SAVE_DEBOUNCE_MS] after the last
@@ -123,13 +145,21 @@ class WorkoutViewModel(
         editSet(exercise, set) { it.copy(kg = value) }
     }
 
+    /** − / + on the reps stepper, kept within 0..[Format.MAX_REPS]. */
     fun changeReps(exercise: Int, set: Int, delta: Int) =
-        editSet(exercise, set) { it.copy(reps = (it.reps + delta).coerceAtLeast(0)) }
+        editSet(exercise, set) { it.copy(reps = (it.reps + delta).coerceIn(0, Format.MAX_REPS)) }
+
+    /** Sets the reps typed for a set, kept within 0..[Format.MAX_REPS]; the same count again changes nothing. */
+    fun setReps(exercise: Int, set: Int, reps: Int) {
+        val value = reps.coerceIn(0, Format.MAX_REPS)
+        if (mutableState.value.exercises.getOrNull(exercise)?.sets?.getOrNull(set)?.reps == value) return
+        editSet(exercise, set) { it.copy(reps = value) }
+    }
 
     /** Appends a set with the last set's weight and reps. */
     fun addSet(exercise: Int) = editExercise(exercise) { ex ->
         val last = ex.sets.lastOrNull()
-        ex.copy(sets = ex.sets + SetEntry(kg = last?.kg ?: 0.0, reps = last?.reps ?: DEFAULT_REPS))
+        ex.copy(sets = ex.sets + SetEntry(kg = last?.kg ?: 0.0, reps = last?.reps ?: DEFAULT_REPS), setKeys = ex.setKeys + newUiKey())
     }
 
     /** Removes set [set]; the sets after it move up. With one set left, removes the exercise from this session. */
@@ -139,20 +169,32 @@ class WorkoutViewModel(
         edit(exercise) { list ->
             val ex = list[exercise]
             if (ex.sets.size > 1) {
-                list.toMutableList().also { it[exercise] = ex.copy(sets = ex.sets.toMutableList().apply { removeAt(set) }) }
+                val sets = ex.sets.toMutableList().apply { removeAt(set) }
+                val keys = ex.setKeys.toMutableList().apply { if (set in indices) removeAt(set) }
+                list.toMutableList().also { it[exercise] = ex.copy(sets = sets, setKeys = keys) }
             } else {
                 list.toMutableList().also { it.removeAt(exercise) }
             }
         }
     }
 
-    /** Removes the last set; with one set left, removes the exercise from this session. */
-    fun removeLast(exercise: Int) = edit(exercise) { list ->
-        val ex = list[exercise]
-        if (ex.sets.size > 1) {
-            list.toMutableList().also { it[exercise] = ex.copy(sets = ex.sets.dropLast(1)) }
-        } else {
-            list.toMutableList().also { it.removeAt(exercise) }
+    /**
+     * Moves exercise [from] to position [to] in this session only (the program keeps its order). Out-of-range
+     * indices and a move to the same place change nothing.
+     */
+    fun moveExercise(from: Int, to: Int) {
+        val count = mutableState.value.exercises.size
+        if (from == to || from !in 0 until count || to !in 0 until count) return
+        edit(null) { it.moved(from, to) }
+    }
+
+    /** Moves set [from] of [exercise] to position [to]; the same rules as [moveExercise]. */
+    fun moveSet(exercise: Int, from: Int, to: Int) {
+        val count = mutableState.value.exercises.getOrNull(exercise)?.sets?.size ?: return
+        if (from == to || from !in 0 until count || to !in 0 until count) return
+        editExercise(exercise) { ex ->
+            val keys = if (ex.setKeys.size == ex.sets.size) ex.setKeys.moved(from, to) else ex.sets.map { newUiKey() }
+            ex.copy(sets = ex.sets.moved(from, to), setKeys = keys)
         }
     }
 
@@ -183,7 +225,8 @@ class WorkoutViewModel(
     }
 
     /**
-     * Saves the session and marks it done (a session opened already finished is just saved), then calls [onDone].
+     * Saves the session and marks it done (a session opened already finished is just saved), then, once the
+     * repository has taken both writes, calls [onDone].
      */
     fun finish(onDone: () -> Unit) {
         if (closed || base == null) return
@@ -191,12 +234,19 @@ class WorkoutViewModel(
         saveJob?.cancel()
         val session = pending
         pending = null
-        writeScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        val write = writeScope.launch(start = CoroutineStart.UNDISPATCHED) {
             if (session != null) repository.updateSession(session)
             repository.finishSession(sessionId)
         }
-        onDone()
+        // The write runs in the outliving scope; only the callback is tied to the screen.
+        viewModelScope.launch {
+            write.join()
+            onDone()
+        }
     }
+
+    /** [finish] with every set done: once saved, raises [WorkoutState.success] instead of leaving the screen. */
+    fun complete() = finish { mutableState.update { it.copy(success = true) } }
 
     /** Deletes the session (an accidental start), then calls [onDone]. */
     fun cancel(onDone: () -> Unit) {

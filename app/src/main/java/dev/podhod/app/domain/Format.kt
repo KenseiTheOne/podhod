@@ -9,8 +9,14 @@ object Format {
     /** The heaviest weight a set accepts, kg: three integer digits and two decimals. */
     const val MAX_KG = 999.99
 
+    /** The most reps a set accepts: three digits. */
+    const val MAX_REPS = 999
+
     /** What a weight field may hold while the user types: up to 3 digits, then "." or "," and up to 2 decimals. */
     private val KG_INPUT = Regex("""\d{0,3}([.,]\d{0,2})?""")
+
+    /** What a reps field may hold while the user types: up to 3 digits. */
+    private val REPS_INPUT = Regex("""\d{0,3}""")
 
     /** Weight in kilograms with a decimal comma and no trailing zeros: `102.5` → "102,5", `100.0` → "100". */
     fun kg(value: Double): String {
@@ -34,4 +40,10 @@ object Format {
         val normalized = text.replace(',', '.').let { if (it.startsWith('.')) "0$it" else it }.trimEnd('.')
         return normalized.toBigDecimal().toDouble()
     }
+
+    /** Whether [text] is a reps count being typed: up to 3 digits, "" included; "-1", "1.5", "1000" are not. */
+    fun isRepsInput(text: String): Boolean = REPS_INPUT.matches(text)
+
+    /** The reps typed in [text], 0..[MAX_REPS] ("007" → `7`); `null` when empty or not reps (see [isRepsInput]). */
+    fun parseReps(text: String): Int? = if (text.isEmpty() || !isRepsInput(text)) null else text.toInt()
 }

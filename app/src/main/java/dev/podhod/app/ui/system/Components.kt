@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -55,9 +57,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -76,40 +80,40 @@ val TouchTarget = 44.dp
 // ---------------------------------------------------------------------------------------------------------------------
 // Headers and dividers
 
-/** The "!" square that opens a window title or a toast. */
+/** The "!" square that opens a window title or a toast; amber when [warning]. */
 @Composable
-fun AlertSquare(modifier: Modifier = Modifier) {
+fun AlertSquare(modifier: Modifier = Modifier, warning: Boolean = false) {
     val c = SystemTheme.colors
+    val color = if (warning) c.warning else c.accentText
     Box(
         modifier = modifier
             .size(22.dp)
-            .systemGlow(c.iconGlow, 3.dp)
-            .border(1.5.dp, c.accentText, SmallShape),
+            .systemGlow(if (warning) c.warningGlow else c.iconGlow, 3.dp)
+            .border(1.5.dp, color, SmallShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = "!",
             style = SystemTheme.type.windowTitle.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, letterSpacing = 0.sp),
-            color = c.accentText,
+            color = color,
         )
     }
 }
 
 /** Horizontal 1 dp line that fades out at both ends. */
 @Composable
-fun GradientDivider(modifier: Modifier = Modifier) {
-    val c = SystemTheme.colors
+fun GradientDivider(modifier: Modifier = Modifier, color: Color = SystemTheme.colors.divider) {
     Box(
         modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(Brush.horizontalGradient(listOf(c.divider.copy(alpha = 0f), c.divider, c.divider.copy(alpha = 0f)))),
+            .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color, color.copy(alpha = 0f)))),
     )
 }
 
-/** Window header: "!" square and a glowing caps title, centered, with a gradient divider below. */
+/** Window header: "!" square and a glowing caps title, centered, with a gradient divider below; amber when [warning]. */
 @Composable
-fun SystemAlertHeader(text: String, modifier: Modifier = Modifier) {
+fun SystemAlertHeader(text: String, modifier: Modifier = Modifier, warning: Boolean = false) {
     val c = SystemTheme.colors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -119,10 +123,14 @@ fun SystemAlertHeader(text: String, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AlertSquare()
-            Text(caps(text), style = SystemTheme.type.windowTitle.glowing(), color = c.accentText)
+            AlertSquare(warning = warning)
+            Text(
+                text = caps(text),
+                style = SystemTheme.type.windowTitle.glowing(glow = if (warning) c.warningGlow else c.textGlow),
+                color = if (warning) c.warning else c.accentText,
+            )
         }
-        GradientDivider()
+        GradientDivider(color = if (warning) c.warning.copy(alpha = c.divider.alpha) else c.divider)
     }
 }
 
@@ -341,24 +349,28 @@ fun SetCheck(
 
 /**
  * Column widths of a set row: the prototype's grid (44 / 148 / 128) with the weight typed instead of stepped, so its
- * column gives up room for the delete cross. The four columns with their gaps fill a 390 dp phone.
+ * column gives up room for the delete cross and the drag grip. The five columns with their gaps fill a 390 dp phone.
  */
+val SetHandleColumn = 24.dp
 val SetCheckColumn = TouchTarget
-val SetKgColumn = 96.dp
+val SetKgColumn = 80.dp
 val SetRepsColumn = 128.dp
-val SetDeleteColumn = 48.dp
+val SetDeleteColumn = 40.dp
+val SetColumnGap = 6.dp
 
-/** Caps column titles above set rows. */
+/** Caps column titles above set rows; [withHandle] leaves room for the rows' grips. */
 @Composable
 fun SetTableHeader(
     modifier: Modifier = Modifier,
+    withHandle: Boolean = false,
     setLabel: String = stringResource(R.string.set_column_set),
     kgLabel: String = stringResource(R.string.set_column_kg),
     repsLabel: String = stringResource(R.string.set_column_reps),
 ) {
     val style = SystemTheme.type.columnHeader
     val color = SystemTheme.colors.muted
-    Row(modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(SetColumnGap)) {
+        if (withHandle) Spacer(Modifier.width(SetHandleColumn))
         Text(caps(setLabel), Modifier.width(SetCheckColumn), style = style, color = color, textAlign = TextAlign.Center, maxLines = 1)
         Text(caps(kgLabel), Modifier.width(SetKgColumn), style = style, color = color, textAlign = TextAlign.Center, maxLines = 1)
         Text(caps(repsLabel), Modifier.width(SetRepsColumn), style = style, color = color, textAlign = TextAlign.Center, maxLines = 1)
@@ -366,35 +378,38 @@ fun SetTableHeader(
 }
 
 /**
- * One set: check, weight field, reps stepper and a delete cross. A done row gets the soft accent background.
- *
- * [kgImeAction] is the keyboard action of the weight field: [ImeAction.Next] moves to the next weight field,
- * [ImeAction.Done] hides the keyboard.
+ * One set: drag grip ([handle], [SetHandleColumn] wide), check, weight field, reps stepper with the count typed by
+ * hand, and a delete cross. A done row gets the soft accent background; a [dragging] one is lifted on an opaque
+ * base with an accent border, so it reads clearly over the rows it passes. Both fields close the keyboard on Done.
  */
 @Composable
 fun SetRow(
     number: Int,
     kg: Double,
-    reps: String,
+    reps: Int,
     done: Boolean,
     onToggle: () -> Unit,
     onKgChange: (Double) -> Unit,
+    onRepsChange: (Int) -> Unit,
     onRepsMinus: () -> Unit,
     onRepsPlus: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    kgImeAction: ImeAction = ImeAction.Next,
+    dragging: Boolean = false,
+    handle: (@Composable () -> Unit)? = null,
 ) {
     val c = SystemTheme.colors
     Row(
         modifier = modifier
             .bleed(4.dp)
             .clip(ControlShape)
+            .then(if (dragging) Modifier.background(c.background).border(1.dp, c.accent, ControlShape) else Modifier)
             .background(if (done) c.soft else Color.Transparent)
             .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(SetColumnGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (handle != null) handle()
         SetCheck(
             number = number,
             done = done,
@@ -405,22 +420,20 @@ fun SetRow(
             kg = kg,
             onKgChange = onKgChange,
             description = stringResource(R.string.set_kg_field_description, number),
-            imeAction = kgImeAction,
             modifier = Modifier.width(SetKgColumn),
         )
-        Stepper(
-            value = reps,
+        RepsStepper(
+            reps = reps,
+            onRepsChange = onRepsChange,
             onMinus = onRepsMinus,
             onPlus = onRepsPlus,
-            minusDescription = stringResource(R.string.set_reps_minus),
-            plusDescription = stringResource(R.string.set_reps_plus),
-            valueDescription = stringResource(R.string.set_column_reps),
+            description = stringResource(R.string.set_column_reps),
             modifier = Modifier.width(SetRepsColumn),
         )
         val deleteDescription = stringResource(R.string.set_delete_description, number)
         Box(
             modifier = Modifier
-                .size(SetDeleteColumn)
+                .size(width = SetDeleteColumn, height = TouchTarget)
                 .clip(ControlShape)
                 .clickable(role = Role.Button, onClick = onDelete)
                 .clearAndSetSemantics { contentDescription = deleteDescription },
@@ -429,6 +442,19 @@ fun SetRow(
             Icon(SystemIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp), tint = c.muted)
         }
     }
+}
+
+/** What Done does in a set field: drops the focus (the field commits as on any focus loss) and hides the keyboard. */
+@Composable
+private fun doneActions(): KeyboardActions {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    return KeyboardActions(
+        onDone = {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        },
+    )
 }
 
 /**
@@ -445,10 +471,8 @@ fun WeightField(
     onKgChange: (Double) -> Unit,
     description: String,
     modifier: Modifier = Modifier,
-    imeAction: ImeAction = ImeAction.Next,
 ) {
     val c = SystemTheme.colors
-    val focusManager = LocalFocusManager.current
     val formatted = Format.kg(kg)
     var focused by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf(formatted) }
@@ -475,11 +499,8 @@ fun WeightField(
         singleLine = true,
         textStyle = SystemTheme.type.number.copy(color = c.text, textAlign = TextAlign.Center),
         cursorBrush = SolidColor(c.accent),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = imeAction),
-        keyboardActions = KeyboardActions(
-            onNext = { if (!focusManager.moveFocus(FocusDirection.Next)) focusManager.clearFocus() },
-            onDone = { focusManager.clearFocus() },
-        ),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = doneActions(),
         decorationBox = { inner ->
             Box(
                 modifier = Modifier
@@ -487,13 +508,78 @@ fun WeightField(
                     .clip(ControlShape)
                     .background(c.field)
                     .border(1.dp, if (focused) c.accent else c.fieldBorder, ControlShape)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 inner()
             }
         },
     )
+}
+
+/**
+ * − reps + with the count typed by hand between the buttons, in the [Stepper] look. Digits only, 0..[Format.MAX_REPS]
+ * ([Format.isRepsInput]); other characters are dropped as they are typed.
+ *
+ * While focused it keeps the text as typed and reports every number through [onRepsChange]; − and + change the count
+ * and the text with it. Unfocused, it shows [reps]; leaving it empty brings the last count back.
+ */
+@Composable
+fun RepsStepper(
+    reps: Int,
+    onRepsChange: (Int) -> Unit,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    description: String,
+    modifier: Modifier = Modifier,
+) {
+    val c = SystemTheme.colors
+    val shown = reps.toString()
+    var focused by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf(TextFieldValue(shown)) }
+    // A count changed from outside while typing (− or +) replaces the text, cursor at the end.
+    var lastReps by remember { mutableIntStateOf(reps) }
+    if (reps != lastReps) {
+        lastReps = reps
+        if (Format.parseReps(typed.text) != reps) typed = TextFieldValue(shown, TextRange(shown.length))
+    }
+    Row(
+        modifier = modifier
+            .clip(ControlShape)
+            .background(c.field)
+            .border(1.dp, if (focused) c.accent else c.fieldBorder, ControlShape)
+            .padding(1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepButton("−", stringResource(R.string.set_reps_minus), onMinus)
+        BasicTextField(
+            value = if (focused) typed else TextFieldValue(shown),
+            onValueChange = { value ->
+                if (Format.isRepsInput(value.text)) {
+                    typed = value
+                    Format.parseReps(value.text)?.let { if (it != reps) onRepsChange(it) }
+                }
+            },
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { state ->
+                    if (state.isFocused == focused) return@onFocusChanged
+                    if (state.isFocused) {
+                        typed = TextFieldValue(shown, TextRange(shown.length))
+                    } else {
+                        Format.parseReps(typed.text)?.let { if (it != reps) onRepsChange(it) }
+                    }
+                    focused = state.isFocused
+                }
+                .semantics { contentDescription = "$description: $shown" },
+            singleLine = true,
+            textStyle = SystemTheme.type.number.copy(color = c.text, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(c.accent),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = doneActions(),
+        )
+        StepButton("+", stringResource(R.string.set_reps_plus), onPlus)
+    }
 }
 
 /** Widens the element by [amount] on each side (CSS negative horizontal margin). */
@@ -655,6 +741,16 @@ object SystemIcons {
     /** The app mark: the dumbbell with a slightly heavier stroke, as on the sign-in screen. */
     val Logo = strokeIcon("Logo", 2.2f, "M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12")
     val Person = strokeIcon("Person", 2f, "M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6")
+
+    /** Six dots in two columns: the drag handle. */
+    val Grip: ImageVector = ImageVector.Builder("Grip", 24.dp, 24.dp, 24f, 24f).apply {
+        listOf(9f to 6f, 15f to 6f, 9f to 12f, 15f to 12f, 9f to 18f, 15f to 18f).forEach { (x, y) ->
+            addPath(
+                pathData = addPathNodes("M${x - 1.6f} ${y}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z"),
+                fill = SolidColor(Color.Black),
+            )
+        }
+    }.build()
 }
 
 private fun strokeIcon(name: String, width: Float, vararg paths: String): ImageVector =

@@ -86,11 +86,11 @@ class CalendarViewModelTest {
         val state = viewModel().state.value
 
         assertEquals(YearMonth.of(2026, 12), state.month)
-        assertEquals(listOf(DayLetter("A", true)), state.cell(LocalDate.of(2026, 12, 2)).letters)
+        assertEquals(listOf(DayLetter("A", SessionProgress.Complete)), state.cell(LocalDate.of(2026, 12, 2)).letters)
         // The leading day of November keeps its letter (it is drawn dim).
         val nov30 = state.cell(LocalDate.of(2026, 11, 30))
         assertFalse(nov30.inMonth)
-        assertEquals(listOf(DayLetter("C", true)), nov30.letters)
+        assertEquals(listOf(DayLetter("C", SessionProgress.Complete)), nov30.letters)
         assertTrue(state.cell(LocalDate.of(2026, 12, 3)).letters.isEmpty())
         assertTrue(state.cell(today).isToday)
         assertEquals(1, state.doneCount)
@@ -314,13 +314,48 @@ class CalendarViewModelTest {
         val id = repo.startSession(program.id, program.workouts[1], LocalDate.of(2026, 12, 2))
         val state = viewModel(repo).state.value
 
-        assertEquals(listOf(DayLetter("A", true), DayLetter("B", false)), state.cell(LocalDate.of(2026, 12, 2)).letters)
+        assertEquals(
+            listOf(DayLetter("A", SessionProgress.Complete), DayLetter("B", SessionProgress.InProgress)),
+            state.cell(LocalDate.of(2026, 12, 2)).letters,
+        )
         assertEquals(1, state.doneCount) // only finished sessions count
         val unfinished = state.selectedSessions.single { it.id == id }
-        assertFalse(unfinished.done)
+        assertEquals(SessionProgress.InProgress, unfinished.progress)
         // Nothing marked done yet: all (prefilled) sets are listed.
         assertEquals(0, unfinished.exercises.first().done)
         assertEquals("100×5 · 100×5 · 100×4", unfinished.exercises.first().sets)
         assertEquals(SessionStatus.IN_PROGRESS, repo.session(id).first()!!.status)
+    }
+
+    @Test
+    fun `a session finished with undone sets is partial until they are filled in`() = runTest {
+        val repo = InMemoryWorkoutRepository.seeded(clock)
+        val day = LocalDate.of(2026, 12, 2)
+        val vm = viewModel(repo)
+        val full = repo.session(vm.state.value.selectedSessions.single().id).first()!!
+        val bench = full.entries.first()
+        val short = bench.copy(sets = bench.sets.mapIndexed { i, set -> if (i == 0) set.copy(done = false) else set })
+
+        repo.updateSession(full.copy(entries = listOf(short) + full.entries.drop(1)))
+        val card = vm.state.value.selectedSessions.single()
+        assertEquals(listOf(DayLetter("A", SessionProgress.Partial)), vm.state.value.cell(day).letters)
+        assertEquals(SessionProgress.Partial, card.progress)
+        assertFalse(card.exercises[0].complete)
+        assertTrue(card.exercises[1].complete)
+        assertEquals(1, vm.state.value.doneCount) // it is finished all the same
+
+        repo.updateSession(full)
+        assertEquals(listOf(DayLetter("A", SessionProgress.Complete)), vm.state.value.cell(day).letters)
+    }
+
+    @Test
+    fun `a finished session without a single set is partial`() = runTest {
+        val repo = InMemoryWorkoutRepository.seeded(clock)
+        val vm = viewModel(repo)
+        val session = repo.session(vm.state.value.selectedSessions.single().id).first()!!
+
+        repo.updateSession(session.copy(entries = emptyList()))
+
+        assertEquals(SessionProgress.Partial, vm.state.value.selectedSessions.single().progress)
     }
 }

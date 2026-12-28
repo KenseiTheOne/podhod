@@ -82,4 +82,8 @@ data class Session(
     /** Distinct exercise ids, stored alongside the session for the "last time" query. */
     val exerciseIds: List<String>
         get() = entries.map { it.exerciseId }.distinct()
+
+    /** Every set is done, and there is at least one. A session can be finished without it. */
+    val allSetsDone: Boolean
+        get() = entries.any { it.sets.isNotEmpty() } && entries.all { entry -> entry.sets.all { it.done } }
 }

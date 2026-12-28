@@ -96,4 +96,28 @@ class FormatTest {
             assertFalse("\"$it\" should not pass", Format.isKgInput(it))
         }
     }
+
+    @Test
+    fun `typed reps are whole numbers up to three digits`() {
+        assertEquals(0, Format.parseReps("0"))
+        assertEquals(8, Format.parseReps("8"))
+        assertEquals(12, Format.parseReps("12"))
+        assertEquals(7, Format.parseReps("007"))
+        assertEquals(Format.MAX_REPS, Format.parseReps("999"))
+    }
+
+    @Test
+    fun `empty or invalid reps parse to null`() {
+        listOf("", "1000", "-1", "1.5", "1,5", "abc", " 5", "5 ").forEach {
+            assertNull("\"$it\" should not parse", Format.parseReps(it))
+        }
+    }
+
+    @Test
+    fun `reps input filter lets digits through and stops the rest`() {
+        listOf("", "1", "10", "999", "007").forEach { assertTrue("\"$it\" should pass", Format.isRepsInput(it)) }
+        listOf("1000", "-", "-1", "1.", "1,5", "a", "1 ", "٣").forEach {
+            assertFalse("\"$it\" should not pass", Format.isRepsInput(it))
+        }
+    }
 }

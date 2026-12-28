@@ -263,10 +263,15 @@ private fun DayCellView(cell: DayCell, modifier: Modifier, onClick: () -> Unit) 
     val t = SystemTheme.type
     val months = stringArrayResource(R.array.calendar_months_genitive)
     val month = months[cell.date.monthValue - 1]
+    val partial = stringResource(R.string.calendar_letter_partial)
     val description = if (cell.letters.isEmpty()) {
         stringResource(R.string.calendar_day_without_sessions, cell.date.dayOfMonth, month)
     } else {
-        stringResource(R.string.calendar_day_with_sessions, cell.date.dayOfMonth, month, cell.letters.joinToString(", ") { it.letter })
+        val letters = cell.letters.joinToString(", ") {
+            // The amber color is all a sighted user gets, so a screen reader has to hear it.
+            if (it.progress == SessionProgress.Partial) "${it.letter} $partial" else it.letter
+        }
+        stringResource(R.string.calendar_day_with_sessions, cell.date.dayOfMonth, month, letters)
     }
     val border = when {
         cell.isSelected -> c.accent
@@ -314,8 +319,16 @@ private fun DayCellView(cell: DayCell, modifier: Modifier, onClick: () -> Unit) 
             cell.letters.forEach { letter ->
                 Text(
                     text = letter.letter,
-                    style = letterStyle.glowing(letter.done),
-                    color = if (letter.done) c.accentText else c.accentText.copy(alpha = 0.4f),
+                    style = when (letter.progress) {
+                        SessionProgress.InProgress -> letterStyle
+                        SessionProgress.Partial -> letterStyle.glowing(glow = c.warningGlow)
+                        SessionProgress.Complete -> letterStyle.glowing()
+                    },
+                    color = when (letter.progress) {
+                        SessionProgress.InProgress -> c.accentText.copy(alpha = 0.4f)
+                        SessionProgress.Partial -> c.warning
+                        SessionProgress.Complete -> c.accentText
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
                 )
@@ -362,23 +375,34 @@ private fun dayTitle(date: LocalDate): String =
 private fun SessionPanel(card: SessionCard, actions: CalendarActions) {
     val c = SystemTheme.colors
     val t = SystemTheme.type
+    val partial = card.progress == SessionProgress.Partial
+    val tint = if (partial) c.warning else c.accentText
     Column(
         Modifier
             .fillMaxWidth()
-            .systemPanel(active = card.done)
+            .systemPanel(active = card.progress != SessionProgress.InProgress)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SystemAlertHeader(stringResource(if (card.done) R.string.calendar_session_done else R.string.calendar_session_in_progress))
+        SystemAlertHeader(
+            text = stringResource(
+                when (card.progress) {
+                    SessionProgress.InProgress -> R.string.calendar_session_in_progress
+                    SessionProgress.Partial -> R.string.calendar_session_partial
+                    SessionProgress.Complete -> R.string.calendar_session_done
+                },
+            ),
+            warning = partial,
+        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier
                     .size(40.dp)
-                    .systemGlow(c.iconGlow)
-                    .border(1.5.dp, c.accentText, Shape),
+                    .systemGlow(if (partial) c.warningGlow else c.iconGlow)
+                    .border(1.5.dp, tint, Shape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(card.letter, style = t.tileLetter.copy(fontSize = 20.sp), color = c.accentText)
+                Text(card.letter, style = t.tileLetter.copy(fontSize = 20.sp), color = tint)
             }
             Column(Modifier.weight(1f)) {
                 Text(caps(card.name), style = t.headingSmall.copy(fontSize = 17.sp), color = c.text)
@@ -401,7 +425,8 @@ private fun SessionPanel(card: SessionCard, actions: CalendarActions) {
                     Text(
                         text = "[${line.done}/${line.total}]",
                         style = t.counter.copy(fontSize = 13.sp),
-                        color = c.accentText,
+                        // Within a partly done session only the exercises that fell short stand out.
+                        color = if (line.complete) c.accentText else tint,
                     )
                 }
             }

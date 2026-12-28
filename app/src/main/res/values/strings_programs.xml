@@ -32,8 +32,6 @@
     <string name="program_edit_default_name">Новая программа</string>
     <string name="program_edit_default_workout">Новая тренировка</string>
     <string name="program_edit_reorder">Переставить</string>
-    <string name="program_edit_move_up">Выше</string>
-    <string name="program_edit_move_down">Ниже</string>
     <plurals name="program_edit_goal_count">
         <item quantity="one">%1$d цель</item>
         <item quantity="few">%1$d цели</item>

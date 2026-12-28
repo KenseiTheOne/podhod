@@ -43,6 +43,8 @@ data class SystemColors(
     val onAccent: Color,
     val accentText: Color,
     val danger: Color,
+    /** Amber: a session finished with some sets left undone. */
+    val warning: Color,
     /** Background of a done set row, a selected tile. */
     val soft: Color,
     /** Border of an unchecked set check. */
@@ -65,12 +67,15 @@ data class SystemColors(
     val iconGlow: SystemShadow?,
     /** Text glow (CSS text-shadow), dark theme only. */
     val textGlow: SystemShadow?,
+    /** [iconGlow] and [textGlow] of [warning] elements, dark theme only. */
+    val warningGlow: SystemShadow?,
 )
 
 private val GlowCyan = Color(0xFF4CC9F0)
 private val BorderCyan = Color(0xFF6FD6F5)
 private val TextCyan = Color(0xFF7FDBFF)
 private val DeepBlue = Color(0xFF0B6FB0)
+private val Amber = Color(0xFFFFB03A)
 
 val DarkSystemColors = SystemColors(
     isDark = true,
@@ -90,6 +95,7 @@ val DarkSystemColors = SystemColors(
     onAccent = Color(0xFF03111F),
     accentText = TextCyan,
     danger = Color(0xFFFF8F8F),
+    warning = Amber,
     soft = GlowCyan.copy(alpha = 0.12f),
     ring = Color(0xFF3A5A82),
     field = Color(3, 10, 20).copy(alpha = 0.65f),
@@ -107,6 +113,7 @@ val DarkSystemColors = SystemColors(
     checkGlow = SystemShadow(GlowCyan.copy(alpha = 0.6f), blur = 12.dp),
     iconGlow = SystemShadow(TextCyan.copy(alpha = 0.45f), blur = 10.dp),
     textGlow = SystemShadow(TextCyan.copy(alpha = 0.55f), blur = 10.dp),
+    warningGlow = SystemShadow(Amber.copy(alpha = 0.5f), blur = 10.dp),
 )
 
 val LightSystemColors = SystemColors(
@@ -127,6 +134,8 @@ val LightSystemColors = SystemColors(
     onAccent = Color.White,
     accentText = Color(0xFF0B5E96),
     danger = Color(0xFFC0392B),
+    // Darker than the dark theme's amber: small letters must stay readable on a near-white panel.
+    warning = Color(0xFFA85800),
     soft = DeepBlue.copy(alpha = 0.09f),
     ring = Color(0xFF9FB3CC),
     field = Color.White.copy(alpha = 0.9f),
@@ -144,6 +153,7 @@ val LightSystemColors = SystemColors(
     checkGlow = SystemShadow(DeepBlue.copy(alpha = 0.35f), blur = 8.dp, offsetY = 2.dp),
     iconGlow = null,
     textGlow = null,
+    warningGlow = null,
 )
 
 val LocalSystemColors = staticCompositionLocalOf { DarkSystemColors }
